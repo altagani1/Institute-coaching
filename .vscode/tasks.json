@@ -1,0 +1,18 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Institute ERP: Start dev server",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"Institute",
+				"run",
+				"dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
