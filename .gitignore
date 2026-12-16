@@ -1,0 +1,7 @@
+
+.env
+.env.*
+!.env.example
+env-ready.txt
+env (1).txt
+*.env
