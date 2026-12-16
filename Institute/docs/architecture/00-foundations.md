@@ -64,7 +64,7 @@ prisma/
 1. **Primary:** every DAL/repository call runs inside a tenant context; repositories accept a `TenantContext` and Prisma queries are always filtered by `institute_id` (a Prisma client extension injects it — no query ships without it).
 2. **Defense-in-depth:** Postgres RLS on all tenant tables. The app connects as a non-`BYPASSRLS` role; each transaction issues `SET LOCAL app.institute_id = '<uuid>'` and policies check `institute_id = current_setting('app.institute_id')::uuid`. This holds under pooled connections because the GUC is transaction-scoped.
 
-**Super-admin cross-tenant model.** `super_admin` has no standing per-tenant grants. Cross-tenant access happens two ways only: (a) the platform module (`institutes`, institute-admin provisioning) via a dedicated DAL using `SET LOCAL app.role = 'super_admin'`, which platform-table policies honor; (b) **audited impersonation** — an explicit, time-boxed session that assumes the target institute's `admin` permission set, with impersonation start/stop and every action written to `audit_logs` with `on_behalf_of` set.
+**Super-admin cross-tenant model.** `super_admin` has no standing per-tenant grants. Cross-tenant access happens two ways only: (a) the platform module (`institutes`, institute account management) via a dedicated DAL using `SET LOCAL app.role = 'super_admin'`, which platform-table policies honor; (b) **audited impersonation** — an explicit, time-boxed session that assumes the target institute's `admin` permission set, with impersonation start/stop and every action written to `audit_logs` with `on_behalf_of` set.
 
 **Rejected.** Schema-per-tenant and database-per-tenant. At the target scale (dozens–hundreds of institutes, each small), they multiply Prisma migration runs by tenant count, break the single-schema Prisma workflow, complicate pooled connections (`search_path` churn), and make cross-tenant platform dashboards painful — for isolation we already get from RLS. **Migration path:** because every row is keyed by `institute_id` and no query joins across tenants, a large institute can graduate to its own database via filtered dump + a routing entry in `institutes` (a `database_url` override read by the Prisma client factory). That is a data move, not a redesign.
 
@@ -131,7 +131,7 @@ Global (non-module) error prefixes are reserved: `AUTH_`, `VAL_` (validation), `
 | 14 | Notifications | I | C R U D | R (own) | C R |
 | 15 | Teacher Portal | I | R (oversight) | full (own data) | — |
 
-Semantics: `A` on Fees = approve discounts/waivers/receipt voids; on Attendance = approve leave; on Marks = publish results; on Expenses = approve vouchers; on Announcements/Test Sessions = approve scheduled send/publish. Receptionist has **no delete anywhere** and cannot void payments (`fees:approve` is admin-only). Super admin additionally holds platform permissions (`institutes:*`, `institute-admins:*`) outside this matrix.
+Semantics: `A` on Fees = approve discounts/waivers/receipt voids; on Attendance = approve leave; on Marks = publish results; on Expenses = approve vouchers; on Announcements/Test Sessions = approve scheduled send/publish. Receptionist has **no delete anywhere** and cannot void payments (`fees:approve` is admin-only). Super admin additionally holds platform permissions (`institutes:*`, `institute-admins:*`, `institute-users:*`) outside this matrix. The platform console assigns only the predefined tenant roles; their permissions remain fixed by this catalog.
 
 ---
 

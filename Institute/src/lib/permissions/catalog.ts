@@ -40,6 +40,7 @@ export const RESOURCES = [
   "reports",
   "institutes",
   "institute-admins",
+  "institute-users",
 ] as const;
 export type Resource = (typeof RESOURCES)[number];
 
@@ -50,13 +51,14 @@ export type Permission = `${Resource}:${Action}`;
  * comments). Reminders from the ADR:
  * - super_admin holds NO standing per-tenant grants — tenant access is via
  *   audited impersonation (assuming admin's set at runtime). It holds only
- *   the platform permissions `institutes:*` / `institute-admins:*`.
+ *   the platform permissions `institutes:*` / `institute-admins:*` /
+ *   `institute-users:*`.
  * - There is no `attendance:delete` for anyone (ADR-6).
  * - Receptionist has no delete anywhere and no `fees:approve` (cannot void).
  */
 export const ROLE_PERMISSIONS = {
   super_admin: [
-    // Platform module (outside the tenant matrix): institutes:*, institute-admins:*
+    // Platform module (outside the tenant matrix): institute management and accounts.
     "institutes:create",
     "institutes:read",
     "institutes:update",
@@ -67,6 +69,10 @@ export const ROLE_PERMISSIONS = {
     "institute-admins:update",
     "institute-admins:delete",
     "institute-admins:approve",
+    "institute-users:create",
+    "institute-users:read",
+    "institute-users:update",
+    "institute-users:delete",
   ],
   admin: [
     // 1 Dashboard: R

@@ -53,6 +53,13 @@ export const adminFullNameSchema = z
   .min(2, "Full name needs at least 2 characters.")
   .max(120, "Full name can be at most 120 characters.");
 
+export const instituteUserRoleSchema = z.enum([
+  "admin",
+  "teacher",
+  "receptionist",
+]);
+export type InstituteUserRole = z.infer<typeof instituteUserRoleSchema>;
+
 /**
  * Create-institute wizard → `provisionInstitute` service (02 §17.2).
  * `timezone` is required here (the form defaults it to Asia/Karachi) so the
@@ -68,20 +75,42 @@ export const createInstituteSchema = z.object({
 });
 export type CreateInstituteInput = z.input<typeof createInstituteSchema>;
 
-/** Add another admin to an existing institute. */
-export const provisionAdminSchema = z.object({
+/** Add an institute account with one of the predefined tenant roles. */
+export const provisionInstituteUserSchema = z.object({
   instituteId: z.uuid(),
   email: adminEmailSchema,
   fullName: adminFullNameSchema,
+  role: instituteUserRoleSchema,
 });
-export type ProvisionAdminInput = z.input<typeof provisionAdminSchema>;
+export type ProvisionInstituteUserInput = z.input<
+  typeof provisionInstituteUserSchema
+>;
 
-/** Reset an institute admin's password to a fresh one-time temp password. */
-export const resetAdminPasswordSchema = z.object({
+/** Reset an institute user's password to a fresh one-time temp password. */
+export const resetInstituteUserPasswordSchema = z.object({
   instituteId: z.uuid(),
   userId: z.uuid(),
 });
-export type ResetAdminPasswordInput = z.input<typeof resetAdminPasswordSchema>;
+export type ResetInstituteUserPasswordInput = z.input<
+  typeof resetInstituteUserPasswordSchema
+>;
+
+export const setInstituteUserRoleSchema = z.object({
+  instituteId: z.uuid(),
+  userId: z.uuid(),
+  role: instituteUserRoleSchema,
+});
+export type SetInstituteUserRoleInput = z.input<
+  typeof setInstituteUserRoleSchema
+>;
+
+export const deactivateInstituteUserSchema = z.object({
+  instituteId: z.uuid(),
+  userId: z.uuid(),
+});
+export type DeactivateInstituteUserInput = z.input<
+  typeof deactivateInstituteUserSchema
+>;
 
 /** Suspend / reactivate an institute (status flip, audited). */
 export const setInstituteStatusSchema = z.object({

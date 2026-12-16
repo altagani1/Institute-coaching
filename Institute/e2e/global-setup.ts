@@ -57,7 +57,13 @@ export default async function globalSetup(): Promise<void> {
   );
   execSync("npm run db:reset", {
     stdio: "inherit",
-    env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url },
+    env: {
+      ...process.env,
+      DATABASE_URL: url,
+      DIRECT_URL: url,
+      SEED_SUPER_ADMIN_PASSWORD:
+        process.env.SEED_SUPER_ADMIN_PASSWORD ?? "E2E-Test-Only-Superadmin!42",
+    },
   });
   if (!(await seedMarkerPresent(url))) {
     throw new Error(

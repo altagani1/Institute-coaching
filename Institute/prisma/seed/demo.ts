@@ -71,7 +71,7 @@ function phoneCols(raw: string): PhoneCols {
 }
 
 /** Delete the demo institute and every row keyed to it (idempotent re-runs). */
-async function deleteDemoInstitute(sql: Sql): Promise<void> {
+export async function deleteDemoInstitute(sql: Sql): Promise<void> {
   const found = await sql<{ id: string }[]>`
     SELECT id FROM institutes WHERE slug = ${DEMO_SLUG}
   `;
@@ -112,7 +112,7 @@ export async function seedDemo(sql: Sql): Promise<void> {
     name: DEMO_NAME,
     slug: DEMO_SLUG,
     timezone: DEMO_TZ,
-    adminEmail: 'admin@alfalah.test',
+    adminEmail: 'admin@example.test',
     adminFullName: 'Imran Malik',
     adminPassword: password,
     adminMustChangePassword: false,
@@ -127,9 +127,9 @@ export async function seedDemo(sql: Sql): Promise<void> {
     // -- staff users: 2 teachers + 1 receptionist ------------------------------
     const passwordHash = await hashPassword(password);
     const staff = [
-      { email: 'khalid.mehmood@alfalah.test', name: 'Khalid Mehmood', role: 'teacher' },
-      { email: 'shazia.parveen@alfalah.test', name: 'Shazia Parveen', role: 'teacher' },
-      { email: 'reception@alfalah.test', name: 'Naveed Aslam', role: 'receptionist' },
+      { email: 'khalid.mehmood@example.test', name: 'Khalid Mehmood', role: 'teacher' },
+      { email: 'shazia.parveen@example.test', name: 'Shazia Parveen', role: 'teacher' },
+      { email: 'reception@example.test', name: 'Naveed Aslam', role: 'receptionist' },
     ] as const;
     const staffIds = new Map<string, string>();
     for (const s of staff) {
@@ -149,7 +149,7 @@ export async function seedDemo(sql: Sql): Promise<void> {
         })}
       `;
     }
-    const receptionistId = staffIds.get('reception@alfalah.test')!;
+    const receptionistId = staffIds.get('reception@example.test')!;
 
     // -- academic session + batch 2026-27 -------------------------------------
     const academicSessionId = newId();
@@ -248,8 +248,8 @@ export async function seedDemo(sql: Sql): Promise<void> {
 
     // -- teachers (linked to portal users) + assignments ------------------------
     const teacherDefs = [
-      { email: 'khalid.mehmood@alfalah.test', name: 'Khalid Mehmood', gender: 'male', salary: 5200000n, subjects: [0, 1, 2] },
-      { email: 'shazia.parveen@alfalah.test', name: 'Shazia Parveen', gender: 'female', salary: 4800000n, subjects: [3, 4, 5] },
+      { email: 'khalid.mehmood@example.test', name: 'Khalid Mehmood', gender: 'male', salary: 5200000n, subjects: [0, 1, 2] },
+      { email: 'shazia.parveen@example.test', name: 'Shazia Parveen', gender: 'female', salary: 4800000n, subjects: [3, 4, 5] },
     ];
     const teachers: { id: string; subjects: number[] }[] = [];
     for (const def of teacherDefs) {

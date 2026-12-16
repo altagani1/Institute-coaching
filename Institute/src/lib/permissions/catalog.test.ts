@@ -4,16 +4,16 @@ import {
   hasPermission,
   RESOURCES,
   ROLE_PERMISSIONS,
-  type Permission,
   type Role,
 } from "@/lib/permissions";
 
 describe("catalog shape", () => {
-  it("has the 15 ADR-10 modules plus the two platform resources", () => {
-    expect(RESOURCES).toHaveLength(17);
+  it("has the 15 ADR-10 modules plus the three platform resources", () => {
+    expect(RESOURCES).toHaveLength(18);
     expect(RESOURCES).toContain("question-bank");
     expect(RESOURCES).toContain("institutes");
     expect(RESOURCES).toContain("institute-admins");
+    expect(RESOURCES).toContain("institute-users");
     expect(ACTIONS).toEqual(["create", "read", "update", "delete", "approve"]);
   });
 
@@ -100,6 +100,9 @@ describe("ADR-5 matrix rows", () => {
     expect(hasPermission("super_admin", "institutes:delete")).toBe(true);
     expect(hasPermission("super_admin", "institute-admins:create")).toBe(true);
     expect(hasPermission("super_admin", "institute-admins:read")).toBe(true);
+    expect(hasPermission("super_admin", "institute-users:create")).toBe(true);
+    expect(hasPermission("super_admin", "institute-users:update")).toBe(true);
+    expect(hasPermission("super_admin", "institute-users:delete")).toBe(true);
     // No standing per-tenant grants (matrix column is 'I'):
     expect(hasPermission("super_admin", "students:read")).toBe(false);
     expect(hasPermission("super_admin", "fees:approve")).toBe(false);
@@ -109,10 +112,16 @@ describe("ADR-5 matrix rows", () => {
 
   it("no tenant role holds platform permissions", () => {
     const tenantRoles: Role[] = ["admin", "teacher", "receptionist"];
-    const platform: Permission[] = ["institutes:read", "institute-admins:read"];
+    const platformResources = [
+      "institutes",
+      "institute-admins",
+      "institute-users",
+    ] as const;
     for (const role of tenantRoles) {
-      for (const permission of platform) {
-        expect(hasPermission(role, permission)).toBe(false);
+      for (const resource of platformResources) {
+        for (const action of ACTIONS) {
+          expect(hasPermission(role, `${resource}:${action}`)).toBe(false);
+        }
       }
     }
   });

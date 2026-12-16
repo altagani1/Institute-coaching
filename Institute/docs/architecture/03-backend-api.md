@@ -462,7 +462,7 @@ Excel/CSV exports use `exceljs` (streaming workbook writer) and hand-rolled CSV 
 | `attendance-student-statement` | `attendance:read` | `studentId`, `range` | PDF |
 | `attendance-teacher-summary` | `teachers:read` | `month` | XLSX |
 
-**platform (super-admin; outside the 15 modules, listed for completeness)** — SA `createInstitute`, `updateInstitute`, `provisionInstituteAdmin`, `startImpersonation` / `stopImpersonation` (time-boxed, `on_behalf_of` audit per ADR-2); permissions `institutes:*`, `institute-admins:*`. SA `revokeDevice` (`sync_devices.revoked_at`), SA `resolveConflict` (sync_conflicts review), SA `replayDeadLetter` — admin/platform sync-operations surface over the sync spec's tables.
+**platform (super-admin; outside the 15 modules, listed for completeness)** — SA `createInstitute`, `updateInstitute`, `provisionInstituteAdmin`, `startImpersonation` / `stopImpersonation` (time-boxed, `on_behalf_of` audit per ADR-2); permissions `institutes:*`, `institute-admins:*`, `institute-users:*`. Institute user management provisions accounts for the fixed tenant roles, changes roles, resets passwords and soft-deactivates accounts with session revocation and same-transaction audit. SA `revokeDevice` (`sync_devices.revoked_at`), SA `resolveConflict` (sync_conflicts review), SA `replayDeadLetter` — admin/platform sync-operations surface over the sync spec's tables.
 
 ### 10.3 Sync endpoints (defined by sync spec §5; transport facts restated only)
 

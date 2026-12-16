@@ -21,13 +21,35 @@ npm run db:reset      # migrate + seed (demo institute + platform admin)
 npm run dev           # http://localhost:3000
 ```
 
-Seeded logins (password `Demo!Pass123`, override with `SEED_DEMO_PASSWORD`):
+Seeded demo institute logins (password `Demo!Pass123`, override with
+`SEED_DEMO_PASSWORD`):
 
 | Role | Email |
 | --- | --- |
-| Institute admin | `admin@alfalah.test` |
-| Teacher | `khalid.mehmood@alfalah.test` |
-| Platform super admin | `admin@platform.local` (password `ChangeMe!123`, override with `SEED_SUPER_ADMIN_PASSWORD`) |
+| Institute admin | `admin@example.test` |
+| Teacher | `khalid.mehmood@example.test` |
+| Receptionist | `reception@example.test` |
+
+The demo seed also creates a second teacher, `shazia.parveen@example.test`,
+with the same demo password. The separate platform super-admin login is
+`altaganiofficial@gmail.com`.
+Set `SEED_SUPER_ADMIN_PASSWORD` in the secure environment that runs the seed
+before using `npm run db:seed`; there is no default password. The system seed
+revokes existing platform super-admin sessions and soft-deletes other platform
+super-admin accounts, leaving this account as the sole active platform
+super-admin. To seed only the platform account without recreating demo data,
+run `SEED_TARGET=system npm run db:seed`.
+
+To permanently remove the synthetic Alfalah demo institute and all rows tied
+to it from the configured database, run
+`SEED_TARGET=cleanup-demo npm run db:seed`. This is destructive; it does not
+recreate demo data. Then run the system seed above to ensure only the requested
+platform super-admin remains active.
+
+The platform console can create institute accounts, assign the predefined
+admin/teacher/receptionist roles, reset passwords, and deactivate accounts.
+Role permissions remain controlled by the fixed application permission matrix;
+deactivation preserves account history and revokes sessions.
 
 ## Testing
 

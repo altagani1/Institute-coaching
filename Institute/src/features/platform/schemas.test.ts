@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   createInstituteSchema,
-  provisionAdminSchema,
-  resetAdminPasswordSchema,
+  deactivateInstituteUserSchema,
+  instituteUserRoleSchema,
+  provisionInstituteUserSchema,
+  resetInstituteUserPasswordSchema,
+  setInstituteUserRoleSchema,
   setInstituteStatusSchema,
   slugSchema,
   startImpersonationSchema,
@@ -15,7 +18,7 @@ const VALID_CREATE = {
   name: "Alfalah Academy",
   slug: "alfalah-academy",
   timezone: "Asia/Karachi",
-  adminEmail: "Admin@Alfalah.Test",
+  adminEmail: "Admin@Example.Test",
   adminFullName: "Ayesha Khan",
 };
 
@@ -27,7 +30,7 @@ describe("createInstituteSchema (provisioning wizard input)", () => {
       name: "  Alfalah Academy  ",
     });
     expect(parsed.name).toBe("Alfalah Academy");
-    expect(parsed.adminEmail).toBe("admin@alfalah.test");
+    expect(parsed.adminEmail).toBe("admin@example.test");
     expect(parsed.slug).toBe("alfalah-academy");
   });
 
@@ -78,35 +81,69 @@ describe("createInstituteSchema (provisioning wizard input)", () => {
   });
 });
 
-describe("admin provisioning / reset schemas", () => {
+describe("institute user provisioning / management schemas", () => {
   const uuid = "0198c0de-0000-7000-8000-000000000000";
 
-  it("provisionAdminSchema requires a uuid instituteId", () => {
+  it("provisioning requires an institute, valid identity, and predefined role", () => {
     expect(
-      provisionAdminSchema.safeParse({
+      provisionInstituteUserSchema.safeParse({
         instituteId: "nope",
         email: "a@b.test",
         fullName: "Ayesha Khan",
+        role: "admin",
       }).success,
     ).toBe(false);
     expect(
-      provisionAdminSchema.safeParse({
+      provisionInstituteUserSchema.safeParse({
         instituteId: uuid,
         email: "a@b.test",
         fullName: "Ayesha Khan",
+        role: "teacher",
       }).success,
     ).toBe(true);
+    expect(
+      provisionInstituteUserSchema.safeParse({
+        instituteId: uuid,
+        email: "a@b.test",
+        fullName: "Ayesha Khan",
+        role: "super_admin",
+      }).success,
+    ).toBe(false);
   });
 
-  it("resetAdminPasswordSchema requires both uuids", () => {
+  it("only allows the predefined institute roles", () => {
+    expect(instituteUserRoleSchema.parse("receptionist")).toBe("receptionist");
+    expect(instituteUserRoleSchema.safeParse("super_admin").success).toBe(
+      false,
+    );
+  });
+
+  it("reset, role-change, and deactivate schemas require valid ids", () => {
     expect(
-      resetAdminPasswordSchema.safeParse({ instituteId: uuid, userId: uuid })
-        .success,
+      resetInstituteUserPasswordSchema.safeParse({
+        instituteId: uuid,
+        userId: uuid,
+      }).success,
     ).toBe(true);
     expect(
-      resetAdminPasswordSchema.safeParse({ instituteId: uuid, userId: "x" })
-        .success,
+      resetInstituteUserPasswordSchema.safeParse({
+        instituteId: uuid,
+        userId: "x",
+      }).success,
     ).toBe(false);
+    expect(
+      setInstituteUserRoleSchema.safeParse({
+        instituteId: uuid,
+        userId: uuid,
+        role: "receptionist",
+      }).success,
+    ).toBe(true);
+    expect(
+      deactivateInstituteUserSchema.safeParse({
+        instituteId: uuid,
+        userId: uuid,
+      }).success,
+    ).toBe(true);
   });
 
   it("setInstituteStatusSchema only allows active|suspended", () => {

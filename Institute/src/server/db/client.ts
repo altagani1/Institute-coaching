@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { Pool } from "pg";
 
 import { env } from "@/lib/env";
+import { withPgSslmodeCompatibility } from "@/server/db/connection-string";
 
 /**
  * Prisma 7 client factory (02 §15.2, ADR-2).
@@ -65,7 +66,7 @@ function poolMax(): number {
 
 function createClient(): PrismaClient {
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
+    connectionString: withPgSslmodeCompatibility(env.DATABASE_URL),
     max: poolMax(),
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
   });

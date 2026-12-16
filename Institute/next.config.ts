@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   experimental: {
     authInterrupts: true,
+    // Codespaces' proxy sends forwarded actions with Origin localhost:3000.
+    ...(process.env.CODESPACES === "true"
+      ? { serverActions: { allowedOrigins: ["localhost:3000"] } }
+      : {}),
   },
   images: {
     remotePatterns: [],

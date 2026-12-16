@@ -27,12 +27,9 @@ import type { PreferenceDto } from "@/features/notifications/schemas";
  *   (09 §4.2 lifecycle). Permission is requested only on explicit toggle —
  *   never on load (06 §8.4).
  *
- * PUSH SEAM (Stage H): the Serwist service worker — including its `push` /
- * `notificationclick` display handlers — ships in Stage H (09 §4.2). Until
- * then no SW registration exists, so the toggle degrades to a disabled
- * "activates in a later stage" state; once the SW ships, subscribing here
- * starts delivering with zero changes to this form or the engine. The same
- * disabled degrade covers a missing `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (dev).
+ * The service worker handles `push` / `notificationclick` events. Push can
+ * be enabled only when the worker and VAPID public key are available; local
+ * development skips worker registration unless `NEXT_PUBLIC_SW_DEV=1`.
  */
 
 type PushState =
@@ -52,12 +49,12 @@ function pushExplanation(state: PushState): string {
     case "no_vapid":
       return "Push is not configured on this server (no VAPID key set).";
     case "no_sw":
-      return "Push activates once the app's service worker ships in a later stage — nothing to do here yet.";
+      return "Push is unavailable until this app has registered its service worker.";
     case "denied":
       return "Notifications are blocked for this site — allow them in your browser settings, then try again.";
     case "ready":
       return state.subscribed
-        ? "Enabled on this device. Notification display arrives with the app's service worker if it has not shipped yet."
+        ? "Enabled on this device. Browser notifications will arrive when a push is sent to your account."
         : "Get browser notifications on this device for admin alerts and announcements.";
   }
 }

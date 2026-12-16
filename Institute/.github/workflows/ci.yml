@@ -120,6 +120,7 @@ jobs:
       AUTH_SECRET: ci-e2e-only-secret-not-used-anywhere-real
       AUTH_URL: http://localhost:3000
       CRON_SECRET: ci-e2e-cron-secret
+      SEED_SUPER_ADMIN_PASSWORD: ci-e2e-only-superadmin-password
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       SMS_DRIVER: log
     steps:

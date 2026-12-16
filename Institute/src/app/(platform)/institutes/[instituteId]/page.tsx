@@ -20,7 +20,7 @@ import {
   ImpersonateButton,
   InstituteStatusCard,
 } from "@/features/platform/components/institute-actions";
-import { InstituteAdminsCard } from "@/features/platform/components/institute-admins-card";
+import { InstituteUsersCard } from "@/features/platform/components/institute-users-card";
 import { getInstituteDetail } from "@/features/platform/queries";
 import { AppError } from "@/lib/errors";
 
@@ -57,10 +57,16 @@ const MONTHS = [
   "December",
 ] as const;
 
-function SettingsRow({ label, value }: { label: string; value: React.ReactNode }) {
+function SettingsRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: React.ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground text-sm">{label}</dt>
       <dd className="text-sm font-medium">{value}</dd>
     </div>
   );
@@ -109,7 +115,7 @@ async function InstituteDetail({ instituteId }: { instituteId: string }) {
             </CardHeader>
             <CardContent>
               {settings === null ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-muted-foreground text-sm">
                   No settings row found.
                 </p>
               ) : (
@@ -129,10 +135,7 @@ async function InstituteDetail({ instituteId }: { instituteId: string }) {
                     label="Billing day"
                     value={settings.billingDay}
                   />
-                  <SettingsRow
-                    label="Fee due day"
-                    value={settings.feeDueDay}
-                  />
+                  <SettingsRow label="Fee due day" value={settings.feeDueDay} />
                   <SettingsRow
                     label="Attendance backdate limit"
                     value={`${settings.attendanceBackdateLimitDays} days`}
@@ -153,18 +156,19 @@ async function InstituteDetail({ instituteId }: { instituteId: string }) {
           />
         </div>
 
-        <InstituteAdminsCard
+        <InstituteUsersCard
           instituteId={detail.id}
-          admins={detail.admins.map((admin) => ({
-            id: admin.id,
-            fullName: admin.fullName,
-            email: admin.email,
-            status: admin.status,
-            mustChangePassword: admin.mustChangePassword,
+          users={detail.users.map((user) => ({
+            id: user.id,
+            fullName: user.fullName,
+            email: user.email,
+            role: user.role,
+            status: user.status,
+            mustChangePassword: user.mustChangePassword,
             lastLoginAt:
-              admin.lastLoginAt === null
+              user.lastLoginAt === null
                 ? null
-                : dateTimeFormat.format(admin.lastLoginAt),
+                : dateTimeFormat.format(user.lastLoginAt),
           }))}
         />
       </div>
@@ -189,9 +193,7 @@ export default async function InstituteDetailPage({
           </Link>
         </Button>
       </div>
-      <Suspense
-        fallback={<PageSkeleton statCards={0} chartCards={2} table />}
-      >
+      <Suspense fallback={<PageSkeleton statCards={0} chartCards={2} table />}>
         <InstituteDetail instituteId={parsed.data.instituteId} />
       </Suspense>
     </>

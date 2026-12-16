@@ -16,7 +16,7 @@ import type { ProvisionedCredentials } from "../actions";
  */
 export function CredentialsPanel({
   credentials,
-  title = "Admin credentials — shown once",
+  title = "Account credentials — shown once",
 }: {
   credentials: ProvisionedCredentials;
   title?: string;
@@ -42,13 +42,13 @@ export function CredentialsPanel({
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <p>
-          Share these with the institute admin now — the password cannot be
+          Share these with the account holder now — the password cannot be
           retrieved later. They must change it on first sign-in.
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-sm">
-          <dt className="font-sans text-muted-foreground">Email</dt>
+          <dt className="text-muted-foreground font-sans">Email</dt>
           <dd className="break-all">{credentials.adminEmail}</dd>
-          <dt className="font-sans text-muted-foreground">Password</dt>
+          <dt className="text-muted-foreground font-sans">Password</dt>
           <dd className="break-all">{credentials.tempPassword}</dd>
         </dl>
         <div>

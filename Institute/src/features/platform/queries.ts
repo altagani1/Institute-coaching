@@ -8,10 +8,9 @@ import { forbiddenError, notFoundError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { hasPermission, type Permission } from "@/lib/permissions";
 import { requireSession } from "@/server/auth/session";
-import {
-  withPlatformTransaction,
-  type PlatformContext,
-} from "@/server/db/rls";
+import { withPlatformTransaction, type PlatformContext } from "@/server/db/rls";
+
+import { instituteUserRoleSchema, type InstituteUserRole } from "./schemas";
 
 /**
  * Platform-console reads (ADR-2 super-admin model): every query runs inside
@@ -43,7 +42,9 @@ export async function requirePlatformAccess(
   const session = await requireSession();
   const { user } = session;
   if (user.role !== "super_admin" || user.onBehalfOf !== undefined) {
-    throw forbiddenError("The platform console requires a super admin session.");
+    throw forbiddenError(
+      "The platform console requires a super admin session.",
+    );
   }
   if (!hasPermission(user.role, permission)) {
     throw forbiddenError(
@@ -107,10 +108,11 @@ export async function listInstitutes(): Promise<InstituteListRow[]> {
   }));
 }
 
-export interface InstituteAdminRow {
+export interface InstituteUserRow {
   id: string;
   fullName: string;
   email: string;
+  role: InstituteUserRole;
   status: "active" | "disabled";
   mustChangePassword: boolean;
   lastLoginAt: Date | null;
@@ -134,10 +136,10 @@ export interface InstituteDetail {
     attendanceBackdateLimitDays: number;
     aiEnabled: boolean;
   } | null;
-  admins: InstituteAdminRow[];
+  users: InstituteUserRow[];
 }
 
-/** Institute detail: settings snapshot + admins list + headline counts. */
+/** Institute detail: settings snapshot + user list + headline counts. */
 export async function getInstituteDetail(
   instituteId: string,
 ): Promise<InstituteDetail> {
@@ -164,12 +166,16 @@ export async function getInstituteDetail(
           },
         },
         users: {
-          where: { role: "admin", deletedAt: null },
+          where: {
+            role: { in: ["admin", "teacher", "receptionist"] },
+            deletedAt: null,
+          },
           orderBy: { createdAt: "asc" },
           select: {
             id: true,
             fullName: true,
             email: true,
+            role: true,
             status: true,
             mustChangePassword: true,
             lastLoginAt: true,
@@ -196,6 +202,9 @@ export async function getInstituteDetail(
     studentCount: institute._count.students,
     userCount: institute._count.users,
     settings: institute.settings,
-    admins: institute.users,
+    users: institute.users.map((user) => ({
+      ...user,
+      role: instituteUserRoleSchema.parse(user.role),
+    })),
   };
 }

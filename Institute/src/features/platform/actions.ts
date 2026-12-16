@@ -7,20 +7,27 @@ import { newId } from "@/lib/ids";
 import { fail, ok, type ActionResult } from "@/lib/result";
 import { unstable_update } from "@/server/auth";
 import { requireSession } from "@/server/auth/session";
-import { withPlatformTransaction } from "@/server/db/rls";
+import {
+  withPlatformTransaction,
+  type PlatformTransaction,
+} from "@/server/db/rls";
 import { writeAudit } from "@/server/services/audit";
 import { hashPassword, provisionInstitute } from "@/server/services/platform";
 
 import { requirePlatformAccess } from "./queries";
 import {
   createInstituteSchema,
-  provisionAdminSchema,
-  resetAdminPasswordSchema,
+  deactivateInstituteUserSchema,
+  provisionInstituteUserSchema,
+  resetInstituteUserPasswordSchema,
+  setInstituteUserRoleSchema,
   setInstituteStatusSchema,
   startImpersonationSchema,
   type CreateInstituteInput,
-  type ProvisionAdminInput,
-  type ResetAdminPasswordInput,
+  type ProvisionInstituteUserInput,
+  type ResetInstituteUserPasswordInput,
+  type SetInstituteUserRoleInput,
+  type DeactivateInstituteUserInput,
   type SetInstituteStatusInput,
   type StartImpersonationInput,
 } from "./schemas";
@@ -45,6 +52,20 @@ const IMPERSONATION_TTL_MS = 60 * 60 * 1000;
 async function requestId(): Promise<string> {
   const h = await headers();
   return h.get("x-request-id") ?? newId();
+}
+
+async function lockInstituteForUserManagement(
+  tx: PlatformTransaction,
+  instituteId: string,
+): Promise<void> {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM institutes
+    WHERE id = ${instituteId} AND deleted_at IS NULL
+    FOR UPDATE
+  `;
+  if (rows.length === 0) {
+    throw notFoundError("TENANT_NOT_FOUND", "Institute not found.");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -120,18 +141,18 @@ export async function createInstituteAction(
 }
 
 // ---------------------------------------------------------------------------
-// Institute admins: add / reset password
+// Institute users: add / change predefined role / reset / deactivate
 // ---------------------------------------------------------------------------
 
-export async function provisionAdminAction(
-  input: ProvisionAdminInput,
+export async function provisionInstituteUserAction(
+  input: ProvisionInstituteUserInput,
 ): Promise<ActionResult<ProvisionedCredentials>> {
   const rid = await requestId();
   try {
     const { session, ctx } = await requirePlatformAccess(
-      "institute-admins:create",
+      "institute-users:create",
     );
-    const data = provisionAdminSchema.parse(input);
+    const data = provisionInstituteUserSchema.parse(input);
     const tempPassword = generateTempPassword();
     const passwordHash = await hashPassword(tempPassword);
     const now = new Date();
@@ -160,7 +181,7 @@ export async function provisionAdminAction(
         data: {
           id: userId,
           instituteId: data.instituteId,
-          role: "admin",
+          role: data.role,
           email: data.email,
           passwordHash,
           mustChangePassword: true,
@@ -181,10 +202,14 @@ export async function provisionAdminAction(
           requestId: rid,
         },
         {
-          action: "platform.institute_admin.provisioned",
+          action: "platform.institute_user.provisioned",
           entityType: "user",
           entityId: userId,
-          after: { email: data.email, fullName: data.fullName, role: "admin" },
+          after: {
+            email: data.email,
+            fullName: data.fullName,
+            role: data.role,
+          },
           occurredAt: now,
         },
       );
@@ -202,45 +227,49 @@ export async function provisionAdminAction(
   }
 }
 
-export async function resetAdminPasswordAction(
-  input: ResetAdminPasswordInput,
+export async function resetInstituteUserPasswordAction(
+  input: ResetInstituteUserPasswordInput,
 ): Promise<ActionResult<ProvisionedCredentials>> {
   const rid = await requestId();
   try {
     const { session, ctx } = await requirePlatformAccess(
-      "institute-admins:update",
+      "institute-users:update",
     );
-    const data = resetAdminPasswordSchema.parse(input);
+    const data = resetInstituteUserPasswordSchema.parse(input);
     const tempPassword = generateTempPassword();
     const passwordHash = await hashPassword(tempPassword);
     const now = new Date();
 
-    const adminEmail = await withPlatformTransaction(ctx, async (tx) => {
-      const admin = await tx.user.findFirst({
+    const email = await withPlatformTransaction(ctx, async (tx) => {
+      const user = await tx.user.findFirst({
         where: {
           id: data.userId,
           instituteId: data.instituteId,
-          role: "admin",
+          role: { in: ["admin", "teacher", "receptionist"] },
           deletedAt: null,
         },
         select: { id: true, email: true },
       });
-      if (admin === null) {
+      if (user === null) {
         throw notFoundError(
-          "TENANT_ADMIN_NOT_FOUND",
-          "Institute admin not found.",
+          "TENANT_USER_NOT_FOUND",
+          "Institute user not found.",
         );
       }
       await tx.user.update({
-        where: { id: admin.id },
-        data: { passwordHash, mustChangePassword: true, updatedBy: session.user.id },
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          mustChangePassword: true,
+          updatedBy: session.user.id,
+        },
       });
       // Revoke every session of the reset user (04 §1.5 revocation trigger).
       // TODO(stage-C): also deny the sids in the Redis denylist once the DAL
       // denylist pipeline lands; until then revocation binds at next rotation
       // (≤ 15 min, the documented bound).
       await tx.session.updateMany({
-        where: { userId: admin.id, revokedAt: null },
+        where: { userId: user.id, revokedAt: null },
         data: { revokedAt: now, revokeReason: "password_reset" },
       });
       await writeAudit(
@@ -252,21 +281,219 @@ export async function resetAdminPasswordAction(
           requestId: rid,
         },
         {
-          action: "platform.institute_admin.password_reset",
+          action: "platform.institute_user.password_reset",
           entityType: "user",
-          entityId: admin.id,
+          entityId: user.id,
           occurredAt: now,
         },
       );
-      return admin.email;
+      return user.email;
     });
 
     return ok({
       instituteId: data.instituteId,
       adminUserId: data.userId,
-      adminEmail,
+      adminEmail: email,
       tempPassword,
     });
+  } catch (error) {
+    return fail(toEnvelope(error, rid));
+  }
+}
+
+export async function setInstituteUserRoleAction(
+  input: SetInstituteUserRoleInput,
+): Promise<ActionResult<{ role: SetInstituteUserRoleInput["role"] }>> {
+  const rid = await requestId();
+  try {
+    const { session, ctx } = await requirePlatformAccess(
+      "institute-users:update",
+    );
+    const data = setInstituteUserRoleSchema.parse(input);
+    const now = new Date();
+
+    await withPlatformTransaction(ctx, async (tx) => {
+      await lockInstituteForUserManagement(tx, data.instituteId);
+      const user = await tx.user.findFirst({
+        where: {
+          id: data.userId,
+          instituteId: data.instituteId,
+          role: { in: ["admin", "teacher", "receptionist"] },
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+        },
+      });
+      if (user === null) {
+        throw notFoundError(
+          "TENANT_USER_NOT_FOUND",
+          "Institute user not found.",
+        );
+      }
+      if (user.role === data.role) return;
+
+      if (
+        user.role === "admin" &&
+        user.status === "active" &&
+        data.role !== "admin"
+      ) {
+        const remainingAdmins = await tx.user.count({
+          where: {
+            instituteId: data.instituteId,
+            role: "admin",
+            status: "active",
+            deletedAt: null,
+            id: { not: user.id },
+          },
+        });
+        if (remainingAdmins === 0) {
+          throw new AppError(
+            "TENANT_LAST_ACTIVE_ADMIN",
+            "An institute must keep at least one active admin.",
+            409,
+          );
+        }
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          role: data.role,
+          updatedBy: session.user.id,
+          version: { increment: 1 },
+        },
+      });
+      await tx.session.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now, revokeReason: "role_changed" },
+      });
+      await writeAudit(
+        tx,
+        {
+          instituteId: data.instituteId,
+          userId: session.user.id,
+          role: "super_admin",
+          requestId: rid,
+        },
+        {
+          action: "platform.institute_user.role_changed",
+          entityType: "user",
+          entityId: user.id,
+          before: {
+            email: user.email,
+            fullName: user.fullName,
+            role: user.role,
+          },
+          after: {
+            email: user.email,
+            fullName: user.fullName,
+            role: data.role,
+          },
+          occurredAt: now,
+        },
+      );
+    });
+
+    return ok({ role: data.role });
+  } catch (error) {
+    return fail(toEnvelope(error, rid));
+  }
+}
+
+export async function deactivateInstituteUserAction(
+  input: DeactivateInstituteUserInput,
+): Promise<ActionResult<{ deactivated: true }>> {
+  const rid = await requestId();
+  try {
+    const { session, ctx } = await requirePlatformAccess(
+      "institute-users:delete",
+    );
+    const data = deactivateInstituteUserSchema.parse(input);
+    const now = new Date();
+
+    await withPlatformTransaction(ctx, async (tx) => {
+      await lockInstituteForUserManagement(tx, data.instituteId);
+      const user = await tx.user.findFirst({
+        where: {
+          id: data.userId,
+          instituteId: data.instituteId,
+          role: { in: ["admin", "teacher", "receptionist"] },
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+        },
+      });
+      if (user === null) {
+        throw notFoundError(
+          "TENANT_USER_NOT_FOUND",
+          "Institute user not found.",
+        );
+      }
+
+      if (user.role === "admin" && user.status === "active") {
+        const remainingAdmins = await tx.user.count({
+          where: {
+            instituteId: data.instituteId,
+            role: "admin",
+            status: "active",
+            deletedAt: null,
+            id: { not: user.id },
+          },
+        });
+        if (remainingAdmins === 0) {
+          throw new AppError(
+            "TENANT_LAST_ACTIVE_ADMIN",
+            "An institute must keep at least one active admin.",
+            409,
+          );
+        }
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          deletedAt: now,
+          updatedBy: session.user.id,
+          version: { increment: 1 },
+        },
+      });
+      await tx.session.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now, revokeReason: "account_deactivated" },
+      });
+      await writeAudit(
+        tx,
+        {
+          instituteId: data.instituteId,
+          userId: session.user.id,
+          role: "super_admin",
+          requestId: rid,
+        },
+        {
+          action: "platform.institute_user.deactivated",
+          entityType: "user",
+          entityId: user.id,
+          before: {
+            email: user.email,
+            fullName: user.fullName,
+            role: user.role,
+          },
+          occurredAt: now,
+        },
+      );
+    });
+
+    return ok({ deactivated: true });
   } catch (error) {
     return fail(toEnvelope(error, rid));
   }

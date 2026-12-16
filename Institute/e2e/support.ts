@@ -10,9 +10,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /* ----------------------------- credentials ------------------------------- */
 // prisma/seed/demo.ts — deterministic demo institute (faker seed 42).
-export const ADMIN = { email: "admin@alfalah.test", password: "Demo!Pass123" };
+export const ADMIN = { email: "admin@example.test", password: "Demo!Pass123" };
 export const TEACHER = {
-  email: "khalid.mehmood@alfalah.test",
+  email: "khalid.mehmood@example.test",
   password: "Demo!Pass123",
 };
 
