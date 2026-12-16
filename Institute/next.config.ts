@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
       ? { serverActions: { allowedOrigins: ["localhost:3000"] } }
       : {}),
   },
+  turbopack: {
+    root: process.cwd(),
+  },
   images: {
     remotePatterns: [],
   },
