@@ -1,0 +1,230 @@
+// academic.prisma — AcademicSession, Batch, Class, Section, Subject,
+// TeacherAssignment, ClassSchedule (02 §3).
+
+model AcademicSession {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime  @map("end_date") @db.Date
+  isCurrent   Boolean   @default(false) @map("is_current")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute    Institute     @relation(fields: [instituteId], references: [id])
+  batches      Batch[]
+  testSessions TestSession[]
+
+  // CHK (SQL): chk_academic_sessions_range — start_date < end_date
+  // IDX (SQL): uq_academic_sessions_institute_id_name UNIQUE (institute_id, name) WHERE deleted_at IS NULL
+  // IDX (SQL): uq_academic_sessions_current UNIQUE (institute_id) WHERE is_current AND deleted_at IS NULL
+  @@index([instituteId, rowVersion], map: "idx_academic_sessions_institute_id_row_version")
+  @@map("academic_sessions")
+}
+
+model Batch {
+  id                String      @id @db.Uuid
+  instituteId       String      @map("institute_id") @db.Uuid
+  academicSessionId String      @map("academic_session_id") @db.Uuid
+  name              String
+  status            BatchStatus @default(active)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?     @map("created_by") @db.Uuid
+  updatedBy         String?     @map("updated_by") @db.Uuid
+  version           Int         @default(1)
+  rowVersion        BigInt      @map("row_version")
+  hlc               String
+  fieldHlc          Json        @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  institute       Institute       @relation(fields: [instituteId], references: [id])
+  academicSession AcademicSession @relation(fields: [academicSessionId], references: [id])
+
+  teacherAssignments  TeacherAssignment[]
+  classSchedules      ClassSchedule[]
+  enrollments         Enrollment[]
+  attendanceSheets    AttendanceSheet[]
+  feeStructures       FeeStructure[]
+  announcementTargets AnnouncementTarget[]
+  tests               Test[]
+
+  // IDX (SQL): uq_batches_institute_id_name UNIQUE (institute_id, name) WHERE deleted_at IS NULL
+  @@index([instituteId, academicSessionId], map: "idx_batches_institute_id_academic_session_id")
+  @@index([instituteId, rowVersion], map: "idx_batches_institute_id_row_version")
+  @@map("batches")
+}
+
+model Class {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  levelOrder  Int       @map("level_order") @db.SmallInt
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  sections           Section[]
+  teacherAssignments TeacherAssignment[]
+  classSchedules     ClassSchedule[]
+  enrollments        Enrollment[]
+  attendanceSheets   AttendanceSheet[]
+  feeStructures      FeeStructure[]
+  announcementTargets AnnouncementTarget[]
+  tests              Test[]
+  aiGenerations      AiGeneration[]
+
+  // IDX (SQL): uq_classes_institute_id_name UNIQUE (institute_id, name) WHERE deleted_at IS NULL
+  @@index([instituteId, rowVersion], map: "idx_classes_institute_id_row_version")
+  @@map("classes")
+}
+
+model Section {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  name        String
+  capacity    Int       @default(40) @db.SmallInt
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  class     Class     @relation(fields: [classId], references: [id])
+
+  // composite-FK targets (02 §3.4, §13): (id, class_id) is referenced by
+  // enrollments, class_schedules, teacher_assignments
+  teacherAssignments  TeacherAssignment[]
+  classSchedules      ClassSchedule[]
+  enrollments         Enrollment[]
+  attendanceSheets    AttendanceSheet[]
+  announcementTargets AnnouncementTarget[]
+  tests               Test[]
+
+  // CHK (SQL): chk_sections_capacity — capacity > 0
+  // IDX (SQL): uq_sections_class_id_name UNIQUE (class_id, name) WHERE deleted_at IS NULL
+  @@unique([id, classId], map: "uq_sections_id_class_id")
+  @@index([instituteId, rowVersion], map: "idx_sections_institute_id_row_version")
+  @@map("sections")
+}
+
+model Subject {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  code        String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  teacherAssignments TeacherAssignment[]
+  classSchedules     ClassSchedule[]
+  studentSubjects    StudentSubject[]
+  topics             Topic[]
+  questions          Question[]
+  papers             Paper[]
+  tests              Test[]
+  markEntries        MarkEntry[]
+  aiGenerations      AiGeneration[]
+  aiQuestionDrafts   AiQuestionDraft[]
+
+  // IDX (SQL): uq_subjects_institute_id_code UNIQUE (institute_id, code) WHERE deleted_at IS NULL
+  @@index([instituteId, rowVersion], map: "idx_subjects_institute_id_row_version")
+  @@map("subjects")
+}
+
+model TeacherAssignment {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  teacherId   String    @map("teacher_id") @db.Uuid
+  subjectId   String    @map("subject_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  sectionId   String    @map("section_id") @db.Uuid
+  batchId     String    @map("batch_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  teacher   Teacher   @relation(fields: [teacherId], references: [id])
+  subject   Subject   @relation(fields: [subjectId], references: [id])
+  class     Class     @relation(fields: [classId], references: [id])
+  // composite FK makes a section of the wrong class unrepresentable (02 §13)
+  section   Section   @relation(fields: [sectionId, classId], references: [id, classId], map: "fk_teacher_assignments_section_class")
+  batch     Batch     @relation(fields: [batchId], references: [id])
+
+  // IDX (SQL): uq_teacher_assignments_scope UNIQUE (teacher_id, subject_id, class_id, section_id, batch_id) WHERE deleted_at IS NULL
+  @@index([instituteId, teacherId], map: "idx_teacher_assignments_institute_id_teacher_id")
+  @@index([instituteId, classId, sectionId, batchId], map: "idx_teacher_assignments_group")
+  @@index([instituteId, rowVersion], map: "idx_teacher_assignments_institute_id_row_version")
+  @@map("teacher_assignments")
+}
+
+model ClassSchedule {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  sectionId   String    @map("section_id") @db.Uuid
+  batchId     String    @map("batch_id") @db.Uuid
+  subjectId   String    @map("subject_id") @db.Uuid
+  teacherId   String?   @map("teacher_id") @db.Uuid
+  dayOfWeek   Int       @map("day_of_week") @db.SmallInt
+  startTime   DateTime  @map("start_time") @db.Time(6)
+  endTime     DateTime  @map("end_time") @db.Time(6)
+  room        String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  class     Class     @relation(fields: [classId], references: [id])
+  section   Section   @relation(fields: [sectionId, classId], references: [id, classId], map: "fk_class_schedules_section_class")
+  batch     Batch     @relation(fields: [batchId], references: [id])
+  subject   Subject   @relation(fields: [subjectId], references: [id])
+  teacher   Teacher?  @relation(fields: [teacherId], references: [id])
+
+  // CHK (SQL): chk_class_schedules_day_of_week 1..7; chk_class_schedules_time_range start < end
+  // EXCL (SQL): excl_class_schedules_room_overlap, excl_class_schedules_teacher_overlap (btree_gist)
+  @@index([instituteId, teacherId], map: "idx_class_schedules_institute_id_teacher_id")
+  @@index([instituteId, rowVersion], map: "idx_class_schedules_institute_id_row_version")
+  @@map("class_schedules")
+}

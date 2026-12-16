@@ -1,0 +1,105 @@
+// sync.prisma — SyncDevice, SyncMutation, SyncConflict, SyncDeadLetter,
+// SyncScopeVersion, InstituteSyncCounter (02 §11; shapes fixed by sync-decision §3.2).
+//
+// institute_id on sync_mutations/sync_conflicts/sync_dead_letters/sync_devices is
+// deliberately a plain uuid (denormalized for RLS + forensics), not an FK — per 02 §11.
+
+model SyncDevice {
+  id                  String    @id @db.Uuid
+  instituteId         String    @map("institute_id") @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  deviceCode          String    @map("device_code")
+  platform            String?
+  clientBuild         String?   @map("client_build")
+  clientSchemaVersion Int       @default(1) @map("client_schema_version")
+  lastMutationId      BigInt    @default(0) @map("last_mutation_id")
+  lastSeenAt          DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt           DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  sessions          Session[]
+  feePayments       FeePayment[]
+  expenseVouchers   ExpenseVoucher[]
+  pushSubscriptions PushSubscription[]
+  mutations         SyncMutation[]
+
+  @@unique([instituteId, deviceCode], map: "uq_sync_devices_institute_id_device_code")
+  @@index([instituteId, lastSeenAt], map: "idx_sync_devices_institute_id_last_seen_at")
+  @@map("sync_devices")
+}
+
+model SyncMutation {
+  deviceId    String   @map("device_id") @db.Uuid
+  mutationId  BigInt   @map("mutation_id")
+  instituteId String   @map("institute_id") @db.Uuid
+  type        String
+  opSchema    Int      @map("op_schema")
+  args        Json     @db.JsonB
+  hlc         String
+  status      String
+  result      Json?    @db.JsonB
+  appliedAt   DateTime @default(now()) @map("applied_at") @db.Timestamptz(6)
+
+  device SyncDevice @relation(fields: [deviceId], references: [id])
+
+  // CHK (SQL): chk_sync_mutations_status IN ('applied','skipped','held','rejected')
+  // IDX (SQL): idx_sync_mutations_status (institute_id, status) WHERE status IN ('held','rejected')
+  @@id([deviceId, mutationId])
+  @@index([instituteId, appliedAt(sort: Desc)], map: "idx_sync_mutations_institute_id_applied_at")
+  @@map("sync_mutations")
+}
+
+model SyncConflict {
+  id                     String    @id @db.Uuid
+  instituteId            String    @map("institute_id") @db.Uuid
+  tableName              String    @map("table_name")
+  entityId               String    @map("entity_id") @db.Uuid
+  field                  String?
+  losingValue            Json?     @map("losing_value") @db.JsonB
+  losingHlc              String    @map("losing_hlc")
+  winningHlc             String    @map("winning_hlc")
+  losingMutationDeviceId String?   @map("losing_mutation_device_id") @db.Uuid
+  losingMutationId       BigInt?   @map("losing_mutation_id")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt             DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolvedBy             String?   @map("resolved_by") @db.Uuid
+
+  // IDX (SQL): idx_sync_conflicts_institute_id_unresolved (institute_id, created_at DESC) WHERE resolved_at IS NULL
+  @@map("sync_conflicts")
+}
+
+model SyncDeadLetter {
+  id              String    @id @db.Uuid
+  instituteId     String    @map("institute_id") @db.Uuid
+  deviceId        String    @map("device_id") @db.Uuid
+  mutation        Json      @db.JsonB
+  errorCode       String    @map("error_code")
+  parkedEntityIds String[]  @map("parked_entity_ids") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  replayedAt      DateTime? @map("replayed_at") @db.Timestamptz(6)
+  replayedBy      String?   @map("replayed_by") @db.Uuid
+
+  // IDX (SQL): idx_sync_dead_letters_institute_id_created_at (institute_id, created_at DESC) WHERE replayed_at IS NULL
+  @@map("sync_dead_letters")
+}
+
+model SyncScopeVersion {
+  userId       String @id @map("user_id") @db.Uuid
+  scopeVersion Int    @default(1) @map("scope_version")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("sync_scope_versions")
+}
+
+model InstituteSyncCounter {
+  instituteId String @id @map("institute_id") @db.Uuid
+  lastVersion BigInt @default(0) @map("last_version")
+  epoch       Int    @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  @@map("institute_sync_counters")
+}

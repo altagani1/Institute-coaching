@@ -1,0 +1,36 @@
+// audit.prisma — AuditLog (02 §2.8, ADR-6 envelope).
+//
+// APPROVED DEVIATION from 02 §2.8: pg_partman is unavailable in stock
+// postgres:16-alpine, so audit_logs is created as a PLAIN table with a BRIN
+// index on occurred_at. The PK keeps the (occurred_at, id) shape so a later
+// ops migration can convert it to a RANGE-partitioned parent without a PK
+// change. Retention stays a hard-delete/partition-drop concern, never UPDATE
+// (UPDATE/DELETE are revoked from app_runtime in the baseline migration).
+//
+// institute_id is a plain uuid (no FK): the future partition parent must not
+// carry FK validation cost, and platform-scope events carry NULL.
+
+model AuditLog {
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz(6)
+  id          String   @db.Uuid
+  instituteId String?  @map("institute_id") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  actorRole   UserRole @map("actor_role")
+  onBehalfOf  String?  @map("on_behalf_of") @db.Uuid
+  action      String
+  entityType  String?  @map("entity_type")
+  entityId    String?  @map("entity_id") @db.Uuid
+  before      Json?    @db.JsonB
+  after       Json?    @db.JsonB
+  requestId   String?  @map("request_id")
+  source      String
+  ip          String?  @db.Inet
+  userAgent   String?  @map("user_agent")
+
+  // CHK (SQL): chk_audit_logs_source IN ('online','sync')
+  @@id([occurredAt, id])
+  @@index([occurredAt], type: Brin, map: "idx_audit_logs_occurred_at_brin")
+  @@index([instituteId, occurredAt(sort: Desc)], map: "idx_audit_logs_institute_id_occurred_at")
+  @@index([instituteId, entityType, entityId, occurredAt(sort: Desc)], map: "idx_audit_logs_entity")
+  @@map("audit_logs")
+}

@@ -1,0 +1,275 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------------- *
+ * Design tokens — 06-frontend-ui §3.2 / §4.
+ *
+ * Theme: "ledger teal" — a calm education-ERP palette. Warm near-white paper
+ * surfaces (stone-tinted), one confident deep-teal primary, and semantic
+ * success / warning / destructive tokens. Components consume SEMANTIC
+ * utilities only (bg-background, text-muted-foreground, …); the raw brand
+ * scale below exists solely to source the semantic definitions.
+ * ------------------------------------------------------------------------- */
+
+@theme {
+  /* brand scale (raw values — never used directly in components) */
+  --color-brand-50: oklch(0.984 0.014 180.72);
+  --color-brand-100: oklch(0.953 0.051 180.8);
+  --color-brand-200: oklch(0.91 0.096 180.43);
+  --color-brand-300: oklch(0.855 0.138 181.07);
+  --color-brand-400: oklch(0.777 0.152 181.91);
+  --color-brand-500: oklch(0.704 0.14 182.5);
+  --color-brand-600: oklch(0.6 0.118 184.7);
+  --color-brand-700: oklch(0.511 0.096 186.39);
+  --color-brand-800: oklch(0.437 0.078 188.22);
+  --color-brand-900: oklch(0.386 0.063 188.42);
+  --color-brand-950: oklch(0.277 0.046 192.52);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  /* Fonts are self-hosted through next/font (offline boot requirement).
+     Urdu fallback stack covers systems without the bundled Nastaliq face:
+     Jameel Noori Nastaleeq (common local install), Urdu Typesetting
+     (Windows), Noto Nastaliq Urdu (system), then generic serif. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-urdu: var(--font-noto-nastaliq), "Jameel Noori Nastaleeq",
+    "Urdu Typesetting", "Noto Nastaliq Urdu", serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* domain status tokens (06 §3.2) — attendance chips & fee badges */
+  --color-status-present: var(--status-present);
+  --color-status-absent: var(--status-absent);
+  --color-status-late: var(--status-late);
+  --color-status-leave: var(--status-leave);
+  --color-status-half-day: var(--status-half-day);
+  --color-status-paid: var(--status-paid);
+  --color-status-partial: var(--status-partial);
+  --color-status-overdue: var(--status-overdue);
+  --color-status-held: var(--status-held);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ---- light --------------------------------------------------------------- */
+:root {
+  --radius: 0.5rem;
+  --background: oklch(0.984 0.002 95); /* warm near-white paper */
+  --foreground: oklch(0.216 0.006 56); /* warm ink */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.216 0.006 56);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.216 0.006 56);
+  --primary: oklch(0.511 0.096 186.39); /* deep teal (brand-700) */
+  --primary-foreground: oklch(0.984 0.014 180.72);
+  --secondary: oklch(0.955 0.004 95);
+  --secondary-foreground: oklch(0.268 0.007 34.3);
+  --muted: oklch(0.955 0.004 95);
+  /* ≥4.5:1 on --muted (WCAG AA — was 4.39 on tab triggers at L 0.5) */
+  --muted-foreground: oklch(0.482 0.012 58);
+  --accent: oklch(0.945 0.02 186); /* light teal wash (hover states) */
+  --accent-foreground: oklch(0.32 0.055 189);
+  /* darkened for ≥4.5:1 as small stat text on white (WCAG AA, 06 §11) */
+  --destructive: oklch(0.52 0.245 27.33);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.527 0.154 150.07);
+  --success-foreground: oklch(0.982 0.018 155.83);
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-foreground: oklch(0.279 0.077 45.64);
+  --border: oklch(0.923 0.003 48.72);
+  --input: oklch(0.923 0.003 48.72);
+  --ring: oklch(0.6 0.118 184.7);
+  --chart-1: oklch(0.6 0.118 184.7); /* teal */
+  --chart-2: oklch(0.623 0.214 259.82); /* blue */
+  --chart-3: oklch(0.769 0.188 70.08); /* amber */
+  --chart-4: oklch(0.627 0.194 149.21); /* green */
+  --chart-5: oklch(0.645 0.246 16.44); /* rose */
+  --sidebar: oklch(0.973 0.004 95);
+  --sidebar-foreground: oklch(0.268 0.007 34.3);
+  --sidebar-primary: oklch(0.511 0.096 186.39);
+  --sidebar-primary-foreground: oklch(0.984 0.014 180.72);
+  --sidebar-accent: oklch(0.94 0.018 186);
+  --sidebar-accent-foreground: oklch(0.32 0.055 189);
+  --sidebar-border: oklch(0.923 0.003 48.72);
+  --sidebar-ring: oklch(0.6 0.118 184.7);
+  /* attendance — L darkened for ≥4.5:1 as 12px badge text on the /15 tints
+     (WCAG AA, 06 §11; axe measured 3.86 at the previous L values) */
+  --status-present: oklch(0.48 0.154 150.07);
+  --status-absent: oklch(0.5 0.245 27.33);
+  --status-late: oklch(0.52 0.179 58.32);
+  --status-leave: oklch(0.49 0.245 262.88);
+  --status-half-day: oklch(0.5 0.253 297.02);
+  /* fees */
+  --status-paid: oklch(0.48 0.154 150.07);
+  --status-partial: oklch(0.52 0.179 58.32);
+  --status-overdue: oklch(0.5 0.245 27.33);
+  --status-held: oklch(0.47 0.013 58.07);
+}
+
+/* ---- dark ---------------------------------------------------------------- */
+.dark {
+  --background: oklch(0.155 0.005 60); /* warm near-black */
+  --foreground: oklch(0.96 0.002 106);
+  --card: oklch(0.216 0.006 56);
+  --card-foreground: oklch(0.96 0.002 106);
+  --popover: oklch(0.216 0.006 56);
+  --popover-foreground: oklch(0.96 0.002 106);
+  --primary: oklch(0.777 0.152 181.91); /* brand-400 on dark */
+  --primary-foreground: oklch(0.277 0.046 192.52);
+  --secondary: oklch(0.268 0.007 34.3);
+  --secondary-foreground: oklch(0.96 0.002 106);
+  --muted: oklch(0.268 0.007 34.3);
+  --muted-foreground: oklch(0.709 0.01 56.26);
+  --accent: oklch(0.32 0.035 192);
+  --accent-foreground: oklch(0.91 0.05 181);
+  --destructive: oklch(0.704 0.191 22.22);
+  --destructive-foreground: oklch(0.258 0.092 26.04);
+  --success: oklch(0.723 0.219 149.58);
+  --success-foreground: oklch(0.266 0.065 152.93);
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-foreground: oklch(0.279 0.077 45.64);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.704 0.14 182.5);
+  --chart-1: oklch(0.777 0.152 181.91);
+  --chart-2: oklch(0.707 0.165 254.62);
+  --chart-3: oklch(0.828 0.189 84.43);
+  --chart-4: oklch(0.792 0.209 151.71);
+  --chart-5: oklch(0.712 0.194 13.43);
+  --sidebar: oklch(0.216 0.006 56);
+  --sidebar-foreground: oklch(0.96 0.002 106);
+  --sidebar-primary: oklch(0.777 0.152 181.91);
+  --sidebar-primary-foreground: oklch(0.277 0.046 192.52);
+  --sidebar-accent: oklch(0.32 0.035 192);
+  --sidebar-accent-foreground: oklch(0.91 0.05 181);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.704 0.14 182.5);
+  --status-present: oklch(0.792 0.209 151.71);
+  --status-absent: oklch(0.704 0.191 22.22);
+  --status-late: oklch(0.828 0.189 84.43);
+  --status-leave: oklch(0.707 0.165 254.62);
+  --status-half-day: oklch(0.702 0.183 293.54);
+  --status-paid: oklch(0.792 0.209 151.71);
+  --status-partial: oklch(0.828 0.189 84.43);
+  --status-overdue: oklch(0.704 0.191 22.22);
+  --status-held: oklch(0.709 0.01 56.26);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+
+  /* Visible focus for anything interactive that opted out of component
+     rings (a11y commitment #3). Components using box-shadow rings reset
+     `outline` themselves and are unaffected. */
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  /* Data-dense tables read best with lining, equal-width figures. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Mixed-script names/bodies: `lang="ur"` spans switch to Nastaliq with the
+     taller line box the script needs (06 §4 RTL/Urdu readiness). */
+  [lang="ur"] {
+    font-family: var(--font-urdu);
+    line-height: 1.9;
+  }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Print layer (06 §10.3) — receipts and report printing rely on this.
+ * Hides app chrome, forces a white/ink palette even in dark mode, and lets
+ * the content span the full page. Add `data-print-hidden` to any element
+ * that must never reach paper.
+ * ------------------------------------------------------------------------- */
+@media print {
+  :root,
+  .dark {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --border: oklch(0.85 0 0);
+    --muted: oklch(0.96 0 0);
+    --muted-foreground: oklch(0.44 0 0);
+  }
+
+  aside,
+  [data-slot="sidebar"],
+  header[data-slot="topbar"],
+  [data-print-hidden] {
+    display: none !important;
+  }
+
+  /* Print portal (fees receipts, 08 §1.7): while a portal is mounted on
+     <body>, ONLY it reaches paper — the app tree is suppressed wholesale.
+     The portal element itself opts in via Tailwind `hidden print:block`. */
+  body:has(> [data-print-portal]) > *:not([data-print-portal]) {
+    display: none !important;
+  }
+
+  [data-slot="sidebar-inset"] {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+  }
+
+  body {
+    background: white !important;
+  }
+}

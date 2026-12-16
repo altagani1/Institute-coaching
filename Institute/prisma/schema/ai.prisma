@@ -1,0 +1,96 @@
+// ai.prisma — AiGeneration, AiQuestionDraft, AiUsageMonthly (02 §9.7, 10 §6).
+// Discriminator columns are deliberately text + CHECK, not enums (02 §12).
+
+model AiGeneration {
+  id                   String    @id @db.Uuid
+  instituteId          String    @map("institute_id") @db.Uuid
+  requestedBy          String    @map("requested_by") @db.Uuid
+  mode                 String
+  channel              String
+  model                String
+  status               String
+  subjectId            String    @map("subject_id") @db.Uuid
+  classId              String    @map("class_id") @db.Uuid
+  testSessionId        String?   @map("test_session_id") @db.Uuid
+  constraints          Json      @db.JsonB
+  candidateQuestionIds String[]  @map("candidate_question_ids") @db.Uuid
+  promptVersion        String    @map("prompt_version")
+  result               Json?     @db.JsonB
+  errorCode            String?   @map("error_code")
+  batchId              String?   @map("batch_id")
+  batchCustomId        String?   @map("batch_custom_id")
+  inputTokens          Int?      @map("input_tokens")
+  outputTokens         Int?      @map("output_tokens")
+  cacheReadTokens      Int?      @map("cache_read_tokens")
+  cacheWriteTokens     Int?      @map("cache_write_tokens")
+  costUsdMicros        BigInt?   @map("cost_usd_micros")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy            String?   @map("created_by") @db.Uuid
+  updatedBy            String?   @map("updated_by") @db.Uuid
+  version              Int       @default(1)
+
+  institute       Institute    @relation(fields: [instituteId], references: [id])
+  requestedByUser User         @relation(fields: [requestedBy], references: [id])
+  subject         Subject      @relation(fields: [subjectId], references: [id])
+  class           Class        @relation(fields: [classId], references: [id])
+  testSession     TestSession? @relation(fields: [testSessionId], references: [id])
+
+  drafts AiQuestionDraft[]
+
+  // CHK (SQL): chk_ai_generations_mode IN ('select','draft'); chk_ai_generations_channel IN ('interactive','batch')
+  // CHK (SQL): chk_ai_generations_status IN ('queued','running','succeeded','failed','fell_back')
+  @@index([instituteId, createdAt(sort: Desc)], map: "idx_ai_generations_institute_id_created_at")
+  @@map("ai_generations")
+}
+
+model AiQuestionDraft {
+  id                 String    @id @db.Uuid
+  instituteId        String    @map("institute_id") @db.Uuid
+  generationId       String    @map("generation_id") @db.Uuid
+  subjectId          String?   @map("subject_id") @db.Uuid
+  topicId            String?   @map("topic_id") @db.Uuid
+  questionType       String?   @map("question_type")
+  difficulty         String?
+  marksSuggested     Int?      @map("marks_suggested")
+  stem               String?
+  options            Json?     @db.JsonB
+  answerKey          Json      @map("answer_key") @db.JsonB
+  status             String    @default("pending")
+  similarQuestionId  String?   @map("similar_question_id") @db.Uuid
+  similarity         Float?    @db.Real
+  approvedQuestionId String?   @map("approved_question_id") @db.Uuid
+  reviewedBy         String?   @map("reviewed_by") @db.Uuid
+  reviewedAt         DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote         String?   @map("review_note")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?   @map("created_by") @db.Uuid
+  updatedBy          String?   @map("updated_by") @db.Uuid
+  version            Int       @default(1)
+
+  institute        Institute    @relation(fields: [instituteId], references: [id])
+  generation       AiGeneration @relation(fields: [generationId], references: [id])
+  subject          Subject?     @relation(fields: [subjectId], references: [id])
+  topic            Topic?       @relation(fields: [topicId], references: [id])
+  similarQuestion  Question?    @relation("DraftSimilarQuestion", fields: [similarQuestionId], references: [id])
+  approvedQuestion Question?    @relation("DraftApprovedQuestion", fields: [approvedQuestionId], references: [id])
+
+  // CHK (SQL): chk_ai_question_drafts_status IN ('pending','approved','rejected')
+  // IDX (SQL): idx_ai_question_drafts_institute_id_status (institute_id, status) WHERE status = 'pending'
+  @@map("ai_question_drafts")
+}
+
+model AiUsageMonthly {
+  instituteId   String   @map("institute_id") @db.Uuid
+  month         DateTime @db.Date
+  generations   Int      @default(0)
+  inputTokens   BigInt   @default(0) @map("input_tokens")
+  outputTokens  BigInt   @default(0) @map("output_tokens")
+  costUsdMicros BigInt   @default(0) @map("cost_usd_micros")
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  @@id([instituteId, month])
+  @@map("ai_usage_monthly")
+}

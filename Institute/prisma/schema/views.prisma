@@ -1,0 +1,16 @@
+// views.prisma — StudentLedgerEntry (02 §6.9).
+// The view is created in the baseline migration SQL (security_invoker, so RLS
+// of the querying role applies); Prisma exposes it via the `views` preview.
+
+view StudentLedgerEntry {
+  instituteId String   @map("institute_id") @db.Uuid
+  studentId   String   @map("student_id") @db.Uuid
+  entryId     String   @unique @map("entry_id") @db.Uuid
+  entryType   String   @map("entry_type")
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz(6)
+  debitPaisa  BigInt   @map("debit_paisa")
+  creditPaisa BigInt   @map("credit_paisa")
+  ref         String?
+
+  @@map("student_ledger_entries")
+}

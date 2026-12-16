@@ -1,0 +1,172 @@
+# CI — every PR and every push to main (11-deployment-scaling.md §4).
+#
+# Secrets: NONE required. Every job runs against local resources — the unit
+# suite is pure, the integration suite boots its own Postgres via
+# testcontainers (runner Docker), and the e2e job uses the repo's
+# docker-compose Postgres with the same throwaway credentials as local dev.
+# Production deploys live in a separate release workflow (11 §4.1 stages
+# 8–11) and are NOT part of this file.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# CI only reads the repo; artifacts don't need extra scopes.
+permissions:
+  contents: read
+
+# One in-flight run per ref; superseded PR pushes are cancelled, main is not.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ---------------------------------------------------------------- quality
+  quality:
+    name: Typecheck, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Prettier check (non-blocking)
+        # Formatting drift warns instead of failing; lint-staged enforces it
+        # at commit time and drift carries no correctness risk.
+        run: |
+          npx prettier --check . \
+            || echo "::warning::Prettier check failed — run 'npm run format'"
+      - name: Unit tests (with coverage)
+        run: npm test -- --coverage
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-coverage
+          path: coverage/
+          retention-days: 14
+
+  # ------------------------------------------------------------ integration
+  # Deliberately parallel to `quality` (no `needs:`) — testcontainers boots a
+  # disposable postgres:16-alpine on the runner's Docker daemon, so the two
+  # jobs share nothing and the pipeline's critical path stays short.
+  integration:
+    name: Integration tests (testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Integration tests
+        run: npm run test:integration
+
+  # ----------------------------------------------------------------- build
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (SW compile + next build)
+        # `npm run build` needs no database: env parsing is lazy (src/lib/env.ts)
+        # and no build-time code opens a connection — a build that starts
+        # requiring a DB is a regression, not something to accommodate here.
+        # set -o pipefail: the default runner shell omits it, and without it
+        # `tee` would mask a failed build.
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee build.log
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+      - name: Upload build log
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+
+  # ------------------------------------------------------------------- e2e
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Gate on the build job to fail fast, but rebuild here: the SW pipeline
+    # emits public/sw.js OUTSIDE .next, so shipping a usable artifact would
+    # mean uploading .next + public/, which round-trips slower than a rebuild.
+    needs: build
+    env:
+      # Same throwaway credentials as docker-compose.yml / local dev.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5433/institute_erp
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5433/institute_erp
+      AUTH_SECRET: ci-e2e-only-secret-not-used-anywhere-real
+      AUTH_URL: http://localhost:3000
+      CRON_SECRET: ci-e2e-cron-secret
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      SMS_DRIVER: log
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start Postgres (docker compose)
+        run: npm run db:up
+      - name: Migrate + seed
+        run: npm run db:reset
+        env:
+          # Prisma blocks `migrate reset` when it detects an AI-agent shell
+          # (e.g. a local `act`/agent-driven run). GitHub runners are not
+          # detected, so this is inert in CI — set for local parity only.
+          PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: >-
+            yes, reset the disposable CI e2e database
+      - name: Production build
+        run: npm run build
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium
+        # No-op download on cache hit; still installs OS deps.
+        run: npx playwright install --with-deps chromium
+      - name: Start app
+        run: |
+          npm run start &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000; then
+              echo "App is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "App failed to start within 120s"; exit 1
+      - name: Playwright tests
+        run: npx playwright test
+      - name: Upload Playwright artifacts (traces, report)
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

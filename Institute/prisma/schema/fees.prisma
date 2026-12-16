@@ -1,0 +1,394 @@
+// fees.prisma — FeeStructure, FeeStructureItem, StudentFeeAssignment,
+// StudentDiscount, LateFeeRule, LateFeeApplication, FeeInvoice, FeeInvoiceItem,
+// FeePayment, PaymentAllocation, PaymentVoid, FeeFollowUp, FinancePeriod,
+// NumberSequence (02 §6).
+//
+// fee_payments / payment_voids are append-only cash facts: DELETE is revoked
+// and fee_payments UPDATE is column-limited at the grant level (02 §1.3).
+
+model FeeStructure {
+  id            String    @id @db.Uuid
+  instituteId   String    @map("institute_id") @db.Uuid
+  name          String
+  classId       String?   @map("class_id") @db.Uuid
+  batchId       String?   @map("batch_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  supersededBy  String?   @map("superseded_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  version       Int       @default(1)
+  rowVersion    BigInt    @map("row_version")
+  hlc           String
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute   Institute      @relation(fields: [instituteId], references: [id])
+  class       Class?         @relation(fields: [classId], references: [id])
+  batch       Batch?         @relation(fields: [batchId], references: [id])
+  supersededByStructure FeeStructure?  @relation("FeeStructureSupersession", fields: [supersededBy], references: [id])
+  supersedes  FeeStructure[] @relation("FeeStructureSupersession")
+
+  items          FeeStructureItem[]
+  feeAssignments StudentFeeAssignment[]
+
+  // IDX (SQL): uq_fee_structures_scope UNIQUE (institute_id, class_id, batch_id, effective_from) WHERE deleted_at IS NULL
+  @@index([instituteId, classId], map: "idx_fee_structures_institute_id_class_id")
+  @@index([instituteId, rowVersion], map: "idx_fee_structures_institute_id_row_version")
+  @@map("fee_structures")
+}
+
+model FeeStructureItem {
+  id             String        @id @db.Uuid
+  instituteId    String        @map("institute_id") @db.Uuid
+  feeStructureId String        @map("fee_structure_id") @db.Uuid
+  itemType       FeeItemType   @map("item_type")
+  label          String
+  amountPaisa    BigInt        @map("amount_paisa")
+  recurrence     FeeRecurrence
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?       @map("created_by") @db.Uuid
+  updatedBy      String?       @map("updated_by") @db.Uuid
+  version        Int           @default(1)
+  rowVersion     BigInt        @map("row_version")
+  hlc            String
+  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  institute    Institute    @relation(fields: [instituteId], references: [id])
+  feeStructure FeeStructure @relation(fields: [feeStructureId], references: [id])
+
+  invoiceItems FeeInvoiceItem[]
+
+  // CHK (SQL): chk_fee_structure_items_amount >= 0
+  @@index([feeStructureId], map: "idx_fee_structure_items_fee_structure_id")
+  @@index([instituteId, rowVersion], map: "idx_fee_structure_items_institute_id_row_version")
+  @@map("fee_structure_items")
+}
+
+model StudentFeeAssignment {
+  id             String    @id @db.Uuid
+  instituteId    String    @map("institute_id") @db.Uuid
+  enrollmentId   String    @map("enrollment_id") @db.Uuid
+  feeStructureId String    @map("fee_structure_id") @db.Uuid
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedBy      String?   @map("updated_by") @db.Uuid
+  version        Int       @default(1)
+  rowVersion     BigInt    @map("row_version")
+  hlc            String
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute    Institute    @relation(fields: [instituteId], references: [id])
+  enrollment   Enrollment   @relation(fields: [enrollmentId], references: [id])
+  feeStructure FeeStructure @relation(fields: [feeStructureId], references: [id])
+
+  // IDX (SQL): uq_student_fee_assignments_enrollment UNIQUE (enrollment_id) WHERE deleted_at IS NULL
+  //            (live-row 1:1 — modeled as a list in Prisma because partial uniques are not PSL-expressible)
+  @@index([instituteId, rowVersion], map: "idx_student_fee_assignments_institute_id_row_version")
+  @@map("student_fee_assignments")
+}
+
+model StudentDiscount {
+  id            String         @id @db.Uuid
+  instituteId   String         @map("institute_id") @db.Uuid
+  studentId     String         @map("student_id") @db.Uuid
+  kind          DiscountKind
+  percentBp     Int?           @map("percent_bp")
+  amountPaisa   BigInt?        @map("amount_paisa")
+  appliesTo     FeeItemType?   @map("applies_to")
+  reason        DiscountReason
+  reasonNote    String?        @map("reason_note")
+  approvedBy    String         @map("approved_by") @db.Uuid
+  effectiveFrom DateTime       @map("effective_from") @db.Date
+  effectiveTo   DateTime?      @map("effective_to") @db.Date
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedBy     String?        @map("updated_by") @db.Uuid
+  version       Int            @default(1)
+  rowVersion    BigInt         @map("row_version")
+  hlc           String
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+
+  invoiceItems FeeInvoiceItem[]
+
+  // CHK (SQL): chk_student_discounts_value — kind/value pairing + percent_bp 0..10000
+  @@index([instituteId, studentId], map: "idx_student_discounts_institute_id_student_id")
+  @@index([instituteId, rowVersion], map: "idx_student_discounts_institute_id_row_version")
+  @@map("student_discounts")
+}
+
+model LateFeeRule {
+  id          String      @id @db.Uuid
+  instituteId String      @map("institute_id") @db.Uuid
+  name        String
+  classId     String?     @map("class_id") @db.Uuid
+  graceDays   Int         @default(0) @map("grace_days") @db.SmallInt
+  kind        LateFeeKind
+  amountPaisa BigInt?     @map("amount_paisa")
+  percentBp   Int?        @map("percent_bp")
+  capPaisa    BigInt?     @map("cap_paisa")
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?     @map("created_by") @db.Uuid
+  updatedBy   String?     @map("updated_by") @db.Uuid
+  version     Int         @default(1)
+  rowVersion  BigInt      @map("row_version")
+  hlc         String
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  invoiceItems FeeInvoiceItem[]
+  applications LateFeeApplication[]
+
+  // CHK (SQL): chk_late_fee_rules_value — kind/value pairing
+  // IDX (SQL): idx_late_fee_rules_institute_id (institute_id) WHERE is_active
+  @@index([instituteId, rowVersion], map: "idx_late_fee_rules_institute_id_row_version")
+  @@map("late_fee_rules")
+}
+
+model FeeInvoice {
+  id            String           @id @db.Uuid
+  instituteId   String           @map("institute_id") @db.Uuid
+  studentId     String           @map("student_id") @db.Uuid
+  enrollmentId  String           @map("enrollment_id") @db.Uuid
+  invoiceNo     String           @map("invoice_no")
+  period        DateTime?        @db.Date
+  dueDate       DateTime         @map("due_date") @db.Date
+  grossPaisa    BigInt           @map("gross_paisa")
+  discountPaisa BigInt           @default(0) @map("discount_paisa")
+  finePaisa     BigInt           @default(0) @map("fine_paisa")
+  netPaisa      BigInt           @map("net_paisa")
+  paidPaisa     BigInt           @default(0) @map("paid_paisa")
+  status        FeeInvoiceStatus @default(issued)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?          @map("created_by") @db.Uuid
+  updatedBy     String?          @map("updated_by") @db.Uuid
+  version       Int              @default(1)
+  rowVersion    BigInt           @map("row_version")
+  hlc           String
+
+  institute  Institute  @relation(fields: [instituteId], references: [id])
+  student    Student    @relation(fields: [studentId], references: [id])
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id])
+
+  items               FeeInvoiceItem[]
+  allocations         PaymentAllocation[]
+  intendedByPayments  FeePayment[]
+  lateFeeApplications LateFeeApplication[]
+
+  // CHK (SQL): chk_fee_invoices_net — net = gross - discount + fine
+  // IDX (SQL): uq_fee_invoices_student_period UNIQUE (student_id, period) WHERE period IS NOT NULL AND status <> 'cancelled'
+  @@unique([instituteId, invoiceNo], map: "uq_fee_invoices_institute_id_invoice_no")
+  @@index([instituteId, status, dueDate], map: "idx_fee_invoices_institute_id_status_due_date")
+  @@index([instituteId, studentId], map: "idx_fee_invoices_institute_id_student_id")
+  @@index([instituteId, rowVersion], map: "idx_fee_invoices_institute_id_row_version")
+  @@map("fee_invoices")
+}
+
+model FeeInvoiceItem {
+  id              String          @id @db.Uuid
+  instituteId     String          @map("institute_id") @db.Uuid
+  invoiceId       String          @map("invoice_id") @db.Uuid
+  lineType        InvoiceLineType @map("line_type")
+  label           String
+  amountPaisa     BigInt          @map("amount_paisa")
+  structureItemId String?         @map("structure_item_id") @db.Uuid
+  discountId      String?         @map("discount_id") @db.Uuid
+  lateFeeRuleId   String?         @map("late_fee_rule_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?         @map("created_by") @db.Uuid
+  updatedBy       String?         @map("updated_by") @db.Uuid
+  version         Int             @default(1)
+  rowVersion      BigInt          @map("row_version")
+  hlc             String
+
+  institute     Institute         @relation(fields: [instituteId], references: [id])
+  invoice       FeeInvoice        @relation(fields: [invoiceId], references: [id])
+  structureItem FeeStructureItem? @relation(fields: [structureItemId], references: [id])
+  discount      StudentDiscount?  @relation(fields: [discountId], references: [id])
+  lateFeeRule   LateFeeRule?      @relation(fields: [lateFeeRuleId], references: [id])
+
+  lateFeeApplications LateFeeApplication[]
+
+  @@index([invoiceId], map: "idx_fee_invoice_items_invoice_id")
+  @@index([instituteId, rowVersion], map: "idx_fee_invoice_items_institute_id_row_version")
+  @@map("fee_invoice_items")
+}
+
+model FeePayment {
+  id                   String        @id @db.Uuid
+  instituteId          String        @map("institute_id") @db.Uuid
+  studentId            String        @map("student_id") @db.Uuid
+  intendedInvoiceId    String?       @map("intended_invoice_id") @db.Uuid
+  amountPaisa          BigInt        @map("amount_paisa")
+  method               PaymentMethod
+  methodRef            String?       @map("method_ref")
+  status               PaymentStatus @default(confirmed)
+  receiptNo            String?       @map("receipt_no")
+  provisionalReceiptNo String?       @map("provisional_receipt_no")
+  collectedAt          DateTime      @map("collected_at") @db.Timestamptz(6)
+  recordedAt           DateTime      @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  deviceId             String?       @map("device_id") @db.Uuid
+  heldReason           String?       @map("held_reason")
+  heldResolvedBy       String?       @map("held_resolved_by") @db.Uuid
+  heldResolvedAt       DateTime?     @map("held_resolved_at") @db.Timestamptz(6)
+  notes                String?
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy            String?       @map("created_by") @db.Uuid
+  updatedBy            String?       @map("updated_by") @db.Uuid
+  version              Int           @default(1)
+  rowVersion           BigInt        @map("row_version")
+  hlc                  String
+
+  institute       Institute   @relation(fields: [instituteId], references: [id])
+  student         Student     @relation(fields: [studentId], references: [id])
+  intendedInvoice FeeInvoice? @relation(fields: [intendedInvoiceId], references: [id])
+  device          SyncDevice? @relation(fields: [deviceId], references: [id])
+
+  allocations PaymentAllocation[]
+  void        PaymentVoid?
+
+  // CHK (SQL): chk_fee_payments_amount > 0
+  // IDX (SQL): uq_fee_payments_institute_id_receipt_no UNIQUE … WHERE receipt_no IS NOT NULL
+  // IDX (SQL): idx_fee_payments_provisional … WHERE provisional_receipt_no IS NOT NULL
+  // IDX (SQL): idx_fee_payments_held (institute_id) WHERE status = 'held'
+  @@index([instituteId, studentId, recordedAt(sort: Desc)], map: "idx_fee_payments_institute_id_student_id_recorded_at")
+  @@index([instituteId, recordedAt], map: "idx_fee_payments_institute_id_recorded_at")
+  @@index([instituteId, rowVersion], map: "idx_fee_payments_institute_id_row_version")
+  @@map("fee_payments")
+}
+
+model PaymentAllocation {
+  id          String   @id @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  paymentId   String   @map("payment_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  amountPaisa BigInt   @map("amount_paisa")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+  rowVersion  BigInt   @map("row_version")
+  hlc         String
+
+  institute Institute  @relation(fields: [instituteId], references: [id])
+  payment   FeePayment @relation(fields: [paymentId], references: [id])
+  invoice   FeeInvoice @relation(fields: [invoiceId], references: [id])
+
+  // CHK (SQL): chk_payment_allocations_amount > 0
+  @@unique([paymentId, invoiceId], map: "uq_payment_allocations_payment_id_invoice_id")
+  @@index([invoiceId], map: "idx_payment_allocations_invoice_id")
+  @@index([instituteId, rowVersion], map: "idx_payment_allocations_institute_id_row_version")
+  @@map("payment_allocations")
+}
+
+model PaymentVoid {
+  id          String   @id @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  paymentId   String   @unique(map: "uq_payment_voids_payment_id") @map("payment_id") @db.Uuid
+  reason      String
+  approvedBy  String   @map("approved_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+  rowVersion  BigInt   @map("row_version")
+  hlc         String
+
+  institute Institute  @relation(fields: [instituteId], references: [id])
+  payment   FeePayment @relation(fields: [paymentId], references: [id])
+
+  @@index([instituteId, rowVersion], map: "idx_payment_voids_institute_id_row_version")
+  @@map("payment_voids")
+}
+
+model NumberSequence {
+  instituteId String @map("institute_id") @db.Uuid
+  kind        String
+  prefix      String
+  nextValue   BigInt @default(1) @map("next_value")
+  padWidth    Int    @default(6) @map("pad_width") @db.SmallInt
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  @@id([instituteId, kind])
+  @@map("number_sequences")
+}
+
+model LateFeeApplication {
+  id          String   @id @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  ruleId      String   @map("rule_id") @db.Uuid
+  appliedOn   DateTime @map("applied_on") @db.Date
+  itemId      String   @map("item_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+
+  institute Institute      @relation(fields: [instituteId], references: [id])
+  invoice   FeeInvoice     @relation(fields: [invoiceId], references: [id])
+  rule      LateFeeRule    @relation(fields: [ruleId], references: [id])
+  item      FeeInvoiceItem @relation(fields: [itemId], references: [id])
+
+  @@unique([invoiceId, ruleId, appliedOn], map: "uq_late_fee_applications_invoice_id_rule_id_applied_on")
+  @@map("late_fee_applications")
+}
+
+model FeeFollowUp {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  note        String
+  promisedOn  DateTime? @map("promised_on") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+
+  @@index([instituteId, studentId, createdAt(sort: Desc)], map: "idx_fee_follow_ups_institute_id_student_id")
+  @@map("fee_follow_ups")
+}
+
+model FinancePeriod {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  period      DateTime  @db.Date
+  status      String    @default("open")
+  closedBy    String?   @map("closed_by") @db.Uuid
+  closedAt    DateTime? @map("closed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  // CHK (SQL): chk_finance_periods_status IN ('open','closed')
+  @@unique([instituteId, period], map: "uq_finance_periods_institute_id_period")
+  @@index([instituteId, rowVersion], map: "idx_finance_periods_institute_id_row_version")
+  @@map("finance_periods")
+}

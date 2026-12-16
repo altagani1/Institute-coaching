@@ -1,0 +1,72 @@
+// announcements.prisma — Announcement, AnnouncementTarget, AnnouncementRead (02 §8).
+
+model Announcement {
+  id          String             @id @db.Uuid
+  instituteId String             @map("institute_id") @db.Uuid
+  title       String
+  body        String
+  status      AnnouncementStatus @default(draft)
+  publishAt   DateTime?          @map("publish_at") @db.Timestamptz(6)
+  expiresAt   DateTime?          @map("expires_at") @db.Timestamptz(6)
+  sendSms     Boolean            @default(false) @map("send_sms")
+  approvedBy  String?            @map("approved_by") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?            @map("created_by") @db.Uuid
+  updatedBy   String?            @map("updated_by") @db.Uuid
+  version     Int                @default(1)
+  rowVersion  BigInt             @map("row_version")
+  hlc         String
+  deletedAt   DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  targets AnnouncementTarget[]
+  reads   AnnouncementRead[]
+
+  @@index([instituteId, status, publishAt], map: "idx_announcements_institute_id_status_publish_at")
+  @@index([instituteId, rowVersion], map: "idx_announcements_institute_id_row_version")
+  @@map("announcements")
+}
+
+model AnnouncementTarget {
+  id             String                 @id @db.Uuid
+  instituteId    String                 @map("institute_id") @db.Uuid
+  announcementId String                 @map("announcement_id") @db.Uuid
+  targetType     AnnouncementTargetType @map("target_type")
+  classId        String?                @map("class_id") @db.Uuid
+  sectionId      String?                @map("section_id") @db.Uuid
+  batchId        String?                @map("batch_id") @db.Uuid
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?                @map("created_by") @db.Uuid
+  updatedBy      String?                @map("updated_by") @db.Uuid
+  version        Int                    @default(1)
+  rowVersion     BigInt                 @map("row_version")
+  hlc            String
+
+  institute    Institute    @relation(fields: [instituteId], references: [id])
+  announcement Announcement @relation(fields: [announcementId], references: [id])
+  class        Class?       @relation(fields: [classId], references: [id])
+  section      Section?     @relation(fields: [sectionId], references: [id])
+  batch        Batch?       @relation(fields: [batchId], references: [id])
+
+  // CHK (SQL): chk_announcement_targets_scope — scope columns NULL unless target_type requires them
+  @@index([announcementId], map: "idx_announcement_targets_announcement_id")
+  @@index([instituteId, rowVersion], map: "idx_announcement_targets_institute_id_row_version")
+  @@map("announcement_targets")
+}
+
+model AnnouncementRead {
+  instituteId    String   @map("institute_id") @db.Uuid
+  announcementId String   @map("announcement_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  readAt         DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  institute    Institute    @relation(fields: [instituteId], references: [id])
+  announcement Announcement @relation(fields: [announcementId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@id([announcementId, userId])
+  @@map("announcement_reads")
+}

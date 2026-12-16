@@ -1,0 +1,143 @@
+// expenses.prisma — ExpenseCategory, ExpenseVoucher, RecurringExpenseTemplate,
+// ExpenseAttachment, MonthlyFinanceSummary (02 §7).
+//
+// expense_vouchers are append-only cash facts: DELETE revoked, UPDATE
+// column-limited at the grant level (02 §1.3, §7.2).
+
+model ExpenseCategory {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  isSystem    Boolean   @default(false) @map("is_system")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  vouchers           ExpenseVoucher[]
+  recurringTemplates RecurringExpenseTemplate[]
+
+  // IDX (SQL): uq_expense_categories_institute_id_name UNIQUE (institute_id, name) WHERE deleted_at IS NULL
+  @@index([instituteId, rowVersion], map: "idx_expense_categories_institute_id_row_version")
+  @@map("expense_categories")
+}
+
+model ExpenseVoucher {
+  id                   String        @id @db.Uuid
+  instituteId          String        @map("institute_id") @db.Uuid
+  categoryId           String        @map("category_id") @db.Uuid
+  voucherNo            String?       @map("voucher_no")
+  provisionalVoucherNo String?       @map("provisional_voucher_no")
+  amountPaisa          BigInt        @map("amount_paisa")
+  expenseDate          DateTime      @map("expense_date") @db.Date
+  payeeName            String?       @map("payee_name")
+  method               PaymentMethod
+  methodRef            String?       @map("method_ref")
+  description          String?
+  recurringTemplateId  String?       @map("recurring_template_id") @db.Uuid
+  status               VoucherStatus @default(recorded)
+  approvedBy           String?       @map("approved_by") @db.Uuid
+  approvedAt           DateTime?     @map("approved_at") @db.Timestamptz(6)
+  voidedAt             DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidedBy             String?       @map("voided_by") @db.Uuid
+  voidReason           String?       @map("void_reason")
+  deviceId             String?       @map("device_id") @db.Uuid
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy            String?       @map("created_by") @db.Uuid
+  updatedBy            String?       @map("updated_by") @db.Uuid
+  version              Int           @default(1)
+  rowVersion           BigInt        @map("row_version")
+  hlc                  String
+
+  institute         Institute                 @relation(fields: [instituteId], references: [id])
+  category          ExpenseCategory           @relation(fields: [categoryId], references: [id])
+  recurringTemplate RecurringExpenseTemplate? @relation(fields: [recurringTemplateId], references: [id])
+  device            SyncDevice?               @relation(fields: [deviceId], references: [id])
+
+  attachments    ExpenseAttachment[]
+  salaryPayslips SalaryPayslip[]
+
+  // CHK (SQL): chk_expense_vouchers_amount > 0
+  // IDX (SQL): uq_expense_vouchers_institute_id_voucher_no UNIQUE … WHERE voucher_no IS NOT NULL
+  // IDX (SQL): idx_expense_vouchers_recorded (institute_id) WHERE status = 'recorded'
+  @@index([instituteId, expenseDate], map: "idx_expense_vouchers_institute_id_expense_date")
+  @@index([instituteId, categoryId, expenseDate], map: "idx_expense_vouchers_institute_id_category_id_expense_date")
+  @@index([instituteId, rowVersion], map: "idx_expense_vouchers_institute_id_row_version")
+  @@map("expense_vouchers")
+}
+
+model RecurringExpenseTemplate {
+  id                  String              @id @db.Uuid
+  instituteId         String              @map("institute_id") @db.Uuid
+  categoryId          String              @map("category_id") @db.Uuid
+  label               String
+  amountPaisa         BigInt              @map("amount_paisa")
+  frequency           RecurrenceFrequency
+  dayOfMonth          Int                 @default(1) @map("day_of_month") @db.SmallInt
+  isActive            Boolean             @default(true) @map("is_active")
+  lastGeneratedPeriod DateTime?           @map("last_generated_period") @db.Date
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy           String?             @map("created_by") @db.Uuid
+  updatedBy           String?             @map("updated_by") @db.Uuid
+  version             Int                 @default(1)
+  deletedAt           DateTime?           @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute       @relation(fields: [instituteId], references: [id])
+  category  ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  vouchers ExpenseVoucher[]
+
+  // CHK (SQL): chk_recurring_expense_templates_day_of_month 1..28
+  // IDX (SQL): idx_recurring_expense_templates_institute_id (institute_id) WHERE is_active
+  @@map("recurring_expense_templates")
+}
+
+model ExpenseAttachment {
+  id          String   @id @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  voucherId   String   @map("voucher_id") @db.Uuid
+  fileId      String   @map("file_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+
+  institute Institute      @relation(fields: [instituteId], references: [id])
+  voucher   ExpenseVoucher @relation(fields: [voucherId], references: [id])
+  file      File           @relation(fields: [fileId], references: [id])
+
+  @@index([voucherId], map: "idx_expense_attachments_voucher_id")
+  @@map("expense_attachments")
+}
+
+model MonthlyFinanceSummary {
+  id                   String   @id @db.Uuid
+  instituteId          String   @map("institute_id") @db.Uuid
+  period               DateTime @db.Date
+  feesBilledPaisa      BigInt   @map("fees_billed_paisa")
+  feesCollectedPaisa   BigInt   @map("fees_collected_paisa")
+  feesOutstandingPaisa BigInt   @map("fees_outstanding_paisa")
+  expenseTotalPaisa    BigInt   @map("expense_total_paisa")
+  expenseByCategory    Json     @default("{}") @map("expense_by_category") @db.JsonB
+  netPaisa             BigInt   @map("net_paisa")
+  computedAt           DateTime @map("computed_at") @db.Timestamptz(6)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy            String?  @map("created_by") @db.Uuid
+  updatedBy            String?  @map("updated_by") @db.Uuid
+  version              Int      @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  @@unique([instituteId, period], map: "uq_monthly_finance_summaries_institute_id_period")
+  @@map("monthly_finance_summaries")
+}

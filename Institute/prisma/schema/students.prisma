@@ -1,0 +1,226 @@
+// students.prisma — Student, Guardian, StudentPhone, Enrollment, StudentSubject,
+// StudentNote, StudentDocument (02 §4.1–§4.6).
+
+model Student {
+  id                String        @id @db.Uuid
+  instituteId       String        @map("institute_id") @db.Uuid
+  admissionNo       String?       @map("admission_no")
+  fullName          String        @map("full_name")
+  fatherName        String?      @map("father_name")
+  gender            Gender
+  dateOfBirth       DateTime?     @map("date_of_birth") @db.Date
+  cnicEnc           String?       @map("cnic_enc")
+  bFormEnc          String?       @map("b_form_enc")
+  cnicHash          String?       @map("cnic_hash")
+  address           String?
+  city              String?
+  photoFileId       String?       @map("photo_file_id") @db.Uuid
+  admissionDate     DateTime      @default(dbgenerated("CURRENT_DATE")) @map("admission_date") @db.Date
+  status            StudentStatus @default(active)
+  emergencyPhoneEnc String?       @map("emergency_phone_enc")
+  emergencyNotes    String?       @map("emergency_notes")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?       @map("created_by") @db.Uuid
+  updatedBy         String?       @map("updated_by") @db.Uuid
+  version           Int           @default(1)
+  rowVersion        BigInt        @map("row_version")
+  hlc               String
+  fieldHlc          Json          @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  photoFile File?     @relation("StudentPhotoFile", fields: [photoFileId], references: [id])
+
+  guardians         Guardian[]
+  phones            StudentPhone[]
+  enrollments       Enrollment[]
+  notes             StudentNote[]
+  documents         StudentDocument[]
+  attendanceEntries AttendanceEntry[]
+  discounts         StudentDiscount[]
+  feeInvoices       FeeInvoice[]
+  feePayments       FeePayment[]
+  feeFollowUps      FeeFollowUp[]
+  markEntries       MarkEntry[]
+  reportCards       ReportCard[]
+
+  // IDX (SQL): uq_students_institute_id_admission_no UNIQUE … WHERE admission_no IS NOT NULL AND deleted_at IS NULL
+  // IDX (SQL): uq_students_institute_id_cnic_hash UNIQUE … WHERE cnic_hash IS NOT NULL AND deleted_at IS NULL
+  // IDX (SQL): idx_students_institute_id_dob_month expression (institute_id, EXTRACT(MONTH FROM date_of_birth))
+  @@index([instituteId, status, fullName], map: "idx_students_institute_id_status_full_name")
+  @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_students_full_name_trgm")
+  @@index([instituteId, rowVersion], map: "idx_students_institute_id_row_version")
+  @@map("students")
+}
+
+model Guardian {
+  id                 String               @id @db.Uuid
+  instituteId        String               @map("institute_id") @db.Uuid
+  studentId          String               @map("student_id") @db.Uuid
+  fullName           String               @map("full_name")
+  relationship       GuardianRelationship
+  cnicEnc            String?              @map("cnic_enc")
+  cnicHash           String?              @map("cnic_hash")
+  occupation         String?
+  isPrimary          Boolean              @default(false) @map("is_primary")
+  isEmergencyContact Boolean              @default(false) @map("is_emergency_contact")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?              @map("created_by") @db.Uuid
+  updatedBy          String?              @map("updated_by") @db.Uuid
+  version            Int                  @default(1)
+  rowVersion         BigInt               @map("row_version")
+  hlc                String
+  fieldHlc           Json                 @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute      @relation(fields: [instituteId], references: [id])
+  student   Student        @relation(fields: [studentId], references: [id])
+  phones    StudentPhone[]
+
+  // IDX (SQL): uq_guardians_student_primary UNIQUE (student_id) WHERE is_primary AND deleted_at IS NULL
+  @@index([instituteId, studentId], map: "idx_guardians_institute_id_student_id")
+  @@index([instituteId, rowVersion], map: "idx_guardians_institute_id_row_version")
+  @@map("guardians")
+}
+
+model StudentPhone {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  guardianId  String?   @map("guardian_id") @db.Uuid
+  phoneEnc    String    @map("phone_enc")
+  phoneHash   String    @map("phone_hash")
+  phoneLast4  String    @map("phone_last4") @db.Char(4)
+  label       String?
+  isPrimary   Boolean   @default(false) @map("is_primary")
+  smsEnabled  Boolean   @default(true) @map("sms_enabled")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+  guardian  Guardian? @relation(fields: [guardianId], references: [id])
+
+  // IDX (SQL): uq_student_phones_student_primary UNIQUE (student_id) WHERE is_primary AND deleted_at IS NULL
+  @@index([instituteId, phoneHash], map: "idx_student_phones_institute_id_phone_hash")
+  @@index([studentId], map: "idx_student_phones_student_id")
+  @@index([instituteId, rowVersion], map: "idx_student_phones_institute_id_row_version")
+  @@map("student_phones")
+}
+
+model Enrollment {
+  id          String           @id @db.Uuid
+  instituteId String           @map("institute_id") @db.Uuid
+  studentId   String           @map("student_id") @db.Uuid
+  classId     String           @map("class_id") @db.Uuid
+  sectionId   String           @map("section_id") @db.Uuid
+  batchId     String           @map("batch_id") @db.Uuid
+  rollNo      String?          @map("roll_no")
+  status      EnrollmentStatus @default(active)
+  enrolledOn  DateTime         @default(dbgenerated("CURRENT_DATE")) @map("enrolled_on") @db.Date
+  endedOn     DateTime?        @map("ended_on") @db.Date
+  endReason   String?          @map("end_reason")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?          @map("created_by") @db.Uuid
+  updatedBy   String?          @map("updated_by") @db.Uuid
+  version     Int              @default(1)
+  rowVersion  BigInt           @map("row_version")
+  hlc         String
+  fieldHlc    Json             @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+  class     Class     @relation(fields: [classId], references: [id])
+  section   Section   @relation(fields: [sectionId, classId], references: [id, classId], map: "fk_enrollments_section_class")
+  batch     Batch     @relation(fields: [batchId], references: [id])
+
+  studentSubjects StudentSubject[]
+  feeAssignments  StudentFeeAssignment[]
+  feeInvoices     FeeInvoice[]
+  reportCards     ReportCard[]
+
+  // IDX (SQL): uq_enrollments_student_active UNIQUE (student_id) WHERE status = 'active' AND deleted_at IS NULL
+  // IDX (SQL): uq_enrollments_roll UNIQUE (institute_id, class_id, section_id, batch_id, roll_no)
+  //            WHERE roll_no IS NOT NULL AND deleted_at IS NULL
+  @@index([instituteId, classId, sectionId, batchId, status], map: "idx_enrollments_group")
+  @@index([studentId], map: "idx_enrollments_student_id")
+  @@index([instituteId, rowVersion], map: "idx_enrollments_institute_id_row_version")
+  @@map("enrollments")
+}
+
+model StudentSubject {
+  id           String    @id @db.Uuid
+  instituteId  String    @map("institute_id") @db.Uuid
+  enrollmentId String    @map("enrollment_id") @db.Uuid
+  subjectId    String    @map("subject_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  version      Int       @default(1)
+  rowVersion   BigInt    @map("row_version")
+  hlc          String
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute  Institute  @relation(fields: [instituteId], references: [id])
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id])
+  subject    Subject    @relation(fields: [subjectId], references: [id])
+
+  // IDX (SQL): uq_student_subjects_enrollment_id_subject_id UNIQUE (enrollment_id, subject_id) WHERE deleted_at IS NULL
+  @@index([instituteId, subjectId], map: "idx_student_subjects_institute_id_subject_id")
+  @@index([instituteId, rowVersion], map: "idx_student_subjects_institute_id_row_version")
+  @@map("student_subjects")
+}
+
+model StudentNote {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  body        String
+  isPinned    Boolean   @default(false) @map("is_pinned")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, createdAt(sort: Desc)], map: "idx_student_notes_student_id_created_at")
+  @@map("student_notes")
+}
+
+model StudentDocument {
+  id          String       @id @db.Uuid
+  instituteId String       @map("institute_id") @db.Uuid
+  studentId   String       @map("student_id") @db.Uuid
+  fileId      String       @map("file_id") @db.Uuid
+  kind        DocumentKind
+  title       String
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?      @map("created_by") @db.Uuid
+  updatedBy   String?      @map("updated_by") @db.Uuid
+  version     Int          @default(1)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+  file      File      @relation(fields: [fileId], references: [id])
+
+  @@index([studentId], map: "idx_student_documents_student_id")
+  @@map("student_documents")
+}

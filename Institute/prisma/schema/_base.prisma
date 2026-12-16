@@ -1,0 +1,381 @@
+// _base.prisma — datasource, generator, global enums (02 §12, §15.1).
+//
+// Prisma 7: connection URLs live in prisma.config.ts (datasource.url), not here —
+// `url`/`directUrl` are no longer supported in schema files. The runtime client
+// receives its connection via a driver adapter in src/server/db/ (02 §15.2).
+
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["views"]
+}
+
+// ---------------------------------------------------------------------------
+// Enum catalog — 02 §12. Postgres enum types are snake_case with lowercase
+// snake values (ADR-4); Prisma enum names are PascalCase with @@map.
+// Expand-only: values are only ever added (02 §16.2).
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  super_admin
+  admin
+  teacher
+  receptionist
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  active
+  disabled
+
+  @@map("user_status")
+}
+
+enum InstituteStatus {
+  active
+  suspended
+  archived
+
+  @@map("institute_status")
+}
+
+enum LoginEvent {
+  login_success
+  login_failed
+  logout
+  token_refreshed
+  token_revoked
+  refresh_reused
+  lockout
+  unlock
+  password_changed
+  impersonation_start
+  impersonation_end
+
+  @@map("login_event")
+}
+
+enum Gender {
+  male
+  female
+  other
+
+  @@map("gender")
+}
+
+enum GuardianRelationship {
+  father
+  mother
+  brother
+  sister
+  grandparent
+  uncle
+  aunt
+  other
+
+  @@map("guardian_relationship")
+}
+
+enum StudentStatus {
+  active
+  inactive
+  alumni
+
+  @@map("student_status")
+}
+
+enum EnrollmentStatus {
+  active
+  transferred
+  promoted
+  completed
+  withdrawn
+  struck_off
+
+  @@map("enrollment_status")
+}
+
+enum BatchStatus {
+  active
+  closed
+
+  @@map("batch_status")
+}
+
+enum EmploymentStatus {
+  active
+  on_leave
+  resigned
+  terminated
+
+  @@map("employment_status")
+}
+
+enum AttendanceSheetType {
+  student
+  teacher
+
+  @@map("attendance_sheet_type")
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  late
+  leave
+  half_day
+
+  @@map("attendance_status")
+}
+
+enum FeeItemType {
+  monthly
+  admission
+  registration
+  exam
+  other
+
+  @@map("fee_item_type")
+}
+
+enum FeeRecurrence {
+  monthly
+  one_time
+  annual
+
+  @@map("fee_recurrence")
+}
+
+enum InvoiceLineType {
+  charge
+  discount
+  fine
+
+  @@map("invoice_line_type")
+}
+
+enum FeeInvoiceStatus {
+  issued
+  partially_paid
+  paid
+  cancelled
+
+  @@map("fee_invoice_status")
+}
+
+enum PaymentMethod {
+  cash
+  bank_transfer
+  jazzcash
+  easypaisa
+  cheque
+  card
+  other
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  confirmed
+  held
+  voided
+
+  @@map("payment_status")
+}
+
+enum DiscountKind {
+  percent
+  fixed
+
+  @@map("discount_kind")
+}
+
+enum DiscountReason {
+  scholarship
+  sibling
+  staff_child
+  financial_aid
+  other
+
+  @@map("discount_reason")
+}
+
+enum LateFeeKind {
+  fixed
+  per_day
+  percent
+
+  @@map("late_fee_kind")
+}
+
+enum VoucherStatus {
+  recorded
+  approved
+  voided
+
+  @@map("voucher_status")
+}
+
+enum FileStatus {
+  pending
+  ready
+
+  @@map("file_status")
+}
+
+enum RecurrenceFrequency {
+  monthly
+  quarterly
+  yearly
+
+  @@map("recurrence_frequency")
+}
+
+enum AnnouncementStatus {
+  draft
+  scheduled
+  published
+  expired
+  cancelled
+
+  @@map("announcement_status")
+}
+
+enum AnnouncementTargetType {
+  all_students
+  class
+  section
+  batch
+  teachers
+  parents
+
+  @@map("announcement_target_type")
+}
+
+enum QuestionType {
+  mcq
+  short
+  long
+  true_false
+
+  @@map("question_type")
+}
+
+enum QuestionSource {
+  manual
+  ai
+
+  @@map("question_source")
+}
+
+enum Difficulty {
+  easy
+  medium
+  hard
+
+  @@map("difficulty")
+}
+
+enum PaperSource {
+  manual
+  random
+  ai
+
+  @@map("paper_source")
+}
+
+enum PaperStatus {
+  draft
+  finalized
+  archived
+
+  @@map("paper_status")
+}
+
+enum TestSessionType {
+  monthly
+  mid_term
+  final
+  custom
+
+  @@map("test_session_type")
+}
+
+enum TestSessionStatus {
+  draft
+  scheduled
+  ongoing
+  completed
+  published
+
+  @@map("test_session_status")
+}
+
+enum PayslipStatus {
+  draft
+  approved
+  paid
+
+  @@map("payslip_status")
+}
+
+enum DocumentKind {
+  b_form
+  cnic
+  photo
+  certificate
+  transfer_letter
+  contract
+  other
+
+  @@map("document_kind")
+}
+
+enum NotificationChannel {
+  in_app
+  sms
+  push
+
+  @@map("notification_channel")
+}
+
+enum RecipientKind {
+  user
+  guardian
+
+  @@map("recipient_kind")
+}
+
+enum NotificationStatus {
+  queued
+  sending
+  sent
+  delivered
+  failed
+  skipped
+  dead
+
+  @@map("notification_status")
+}
+
+enum OutboxStatus {
+  pending
+  processing
+  processed
+  dead
+
+  @@map("outbox_status")
+}
+
+enum DeliveryStatus {
+  queued
+  sent
+  delivered
+  failed
+
+  @@map("delivery_status")
+}

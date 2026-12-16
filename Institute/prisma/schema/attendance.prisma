@@ -1,0 +1,68 @@
+// attendance.prisma — AttendanceSheet, AttendanceEntry (02 §5).
+// No SOFT pack and no deletes: attendance is corrected in place (ADR-6).
+
+model AttendanceSheet {
+  id             String              @id @db.Uuid
+  instituteId    String              @map("institute_id") @db.Uuid
+  sheetType      AttendanceSheetType @map("sheet_type")
+  classId        String?             @map("class_id") @db.Uuid
+  sectionId      String?             @map("section_id") @db.Uuid
+  batchId        String?             @map("batch_id") @db.Uuid
+  attendanceDate DateTime            @map("attendance_date") @db.Date
+  rosterCount    Int?                @map("roster_count") @db.SmallInt
+  markedBy       String              @map("marked_by") @db.Uuid
+  notes          String?
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?             @map("created_by") @db.Uuid
+  updatedBy      String?             @map("updated_by") @db.Uuid
+  version        Int                 @default(1)
+  rowVersion     BigInt              @map("row_version")
+  hlc            String
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  class     Class?    @relation(fields: [classId], references: [id])
+  section   Section?  @relation(fields: [sectionId], references: [id])
+  batch     Batch?    @relation(fields: [batchId], references: [id])
+
+  entries AttendanceEntry[]
+
+  // CHK (SQL): chk_attendance_sheets_scope — student sheets carry the class/section/batch triple, teacher sheets none
+  // IDX (SQL): uq_attendance_sheets_institute_id_class_id_section_id_batch_id_date
+  //            UNIQUE (institute_id, class_id, section_id, batch_id, attendance_date) WHERE sheet_type = 'student'
+  // IDX (SQL): uq_attendance_sheets_teacher_day UNIQUE (institute_id, attendance_date) WHERE sheet_type = 'teacher'
+  @@index([instituteId, attendanceDate], map: "idx_attendance_sheets_institute_id_attendance_date")
+  @@index([instituteId, rowVersion], map: "idx_attendance_sheets_institute_id_row_version")
+  @@map("attendance_sheets")
+}
+
+model AttendanceEntry {
+  id             String           @id @db.Uuid
+  instituteId    String           @map("institute_id") @db.Uuid
+  sheetId        String           @map("sheet_id") @db.Uuid
+  studentId      String?          @map("student_id") @db.Uuid
+  teacherId      String?          @map("teacher_id") @db.Uuid
+  status         AttendanceStatus
+  approvalStatus String?          @map("approval_status")
+  remarks        String?
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?          @map("created_by") @db.Uuid
+  updatedBy      String?          @map("updated_by") @db.Uuid
+  version        Int              @default(1)
+  rowVersion     BigInt           @map("row_version")
+  hlc            String // per-entry LWW key (sync §6)
+
+  institute Institute       @relation(fields: [instituteId], references: [id])
+  sheet     AttendanceSheet @relation(fields: [sheetId], references: [id])
+  student   Student?        @relation(fields: [studentId], references: [id])
+  teacher   Teacher?        @relation(fields: [teacherId], references: [id])
+
+  // CHK (SQL): chk_attendance_entries_subject — (student_id IS NULL) <> (teacher_id IS NULL)
+  // CHK (SQL): chk_attendance_entries_approval_status IN ('pending','approved','rejected') OR NULL
+  // IDX (SQL): uq_attendance_entries_sheet_id_student_id UNIQUE (sheet_id, student_id) WHERE student_id IS NOT NULL
+  // IDX (SQL): uq_attendance_entries_sheet_id_teacher_id UNIQUE (sheet_id, teacher_id) WHERE teacher_id IS NOT NULL
+  @@index([instituteId, studentId], map: "idx_attendance_entries_institute_id_student_id")
+  @@index([instituteId, rowVersion], map: "idx_attendance_entries_institute_id_row_version")
+  @@map("attendance_entries")
+}

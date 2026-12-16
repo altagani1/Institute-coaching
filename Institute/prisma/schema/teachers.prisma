@@ -1,0 +1,179 @@
+// teachers.prisma — Teacher, TeacherQualification, TeacherDocument,
+// TeacherPerformanceNote, TeacherSalaryRevision, SalaryPayslip (02 §4.7–§4.8).
+
+model Teacher {
+  id                 String           @id @db.Uuid
+  instituteId        String           @map("institute_id") @db.Uuid
+  userId             String?          @unique(map: "uq_teachers_user_id") @map("user_id") @db.Uuid
+  employeeNo         String?          @map("employee_no")
+  fullName           String           @map("full_name")
+  gender             Gender
+  cnicEnc            String?          @map("cnic_enc")
+  cnicHash           String?          @map("cnic_hash")
+  phoneE164          String?          @map("phone_e164")
+  address            String?
+  photoFileId        String?          @map("photo_file_id") @db.Uuid
+  joiningDate        DateTime         @map("joining_date") @db.Date
+  experienceYears    Int?             @map("experience_years") @db.SmallInt
+  monthlySalaryPaisa BigInt           @default(0) @map("monthly_salary_paisa")
+  employmentStatus   EmploymentStatus @default(active) @map("employment_status")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?          @map("created_by") @db.Uuid
+  updatedBy          String?          @map("updated_by") @db.Uuid
+  version            Int              @default(1)
+  rowVersion         BigInt           @map("row_version")
+  hlc                String
+  fieldHlc           Json             @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt          DateTime?        @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  user      User?     @relation(fields: [userId], references: [id])
+  photoFile File?     @relation("TeacherPhotoFile", fields: [photoFileId], references: [id])
+
+  assignments       TeacherAssignment[]
+  classSchedules    ClassSchedule[]
+  attendanceEntries AttendanceEntry[]
+  qualifications    TeacherQualification[]
+  documents         TeacherDocument[]
+  performanceNotes  TeacherPerformanceNote[]
+  salaryRevisions   TeacherSalaryRevision[]
+  salaryPayslips    SalaryPayslip[]
+  tests             Test[]
+
+  // IDX (SQL): uq_teachers_institute_id_employee_no UNIQUE … WHERE employee_no IS NOT NULL AND deleted_at IS NULL
+  @@index([instituteId, employmentStatus], map: "idx_teachers_institute_id_status")
+  @@index([instituteId, rowVersion], map: "idx_teachers_institute_id_row_version")
+  @@map("teachers")
+}
+
+model TeacherQualification {
+  id            String    @id @db.Uuid
+  instituteId   String    @map("institute_id") @db.Uuid
+  teacherId     String    @map("teacher_id") @db.Uuid
+  degree        String
+  institution   String?
+  yearCompleted Int?      @map("year_completed") @db.SmallInt
+  grade         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  version       Int       @default(1)
+  rowVersion    BigInt    @map("row_version")
+  hlc           String
+  fieldHlc      Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  teacher   Teacher   @relation(fields: [teacherId], references: [id])
+
+  @@index([teacherId], map: "idx_teacher_qualifications_teacher_id")
+  @@index([instituteId, rowVersion], map: "idx_teacher_qualifications_institute_id_row_version")
+  @@map("teacher_qualifications")
+}
+
+model TeacherDocument {
+  id          String       @id @db.Uuid
+  instituteId String       @map("institute_id") @db.Uuid
+  teacherId   String       @map("teacher_id") @db.Uuid
+  fileId      String       @map("file_id") @db.Uuid
+  kind        DocumentKind
+  title       String
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?      @map("created_by") @db.Uuid
+  updatedBy   String?      @map("updated_by") @db.Uuid
+  version     Int          @default(1)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  teacher   Teacher   @relation(fields: [teacherId], references: [id])
+  file      File      @relation(fields: [fileId], references: [id])
+
+  @@index([teacherId], map: "idx_teacher_documents_teacher_id")
+  @@map("teacher_documents")
+}
+
+model TeacherPerformanceNote {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  teacherId   String    @map("teacher_id") @db.Uuid
+  body        String
+  rating      Int?      @db.SmallInt
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  fieldHlc    Json      @default("{}") @map("field_hlc") @db.JsonB
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  teacher   Teacher   @relation(fields: [teacherId], references: [id])
+
+  // CHK (SQL): chk_teacher_performance_notes_rating BETWEEN 1 AND 5
+  @@index([teacherId, createdAt(sort: Desc)], map: "idx_teacher_performance_notes_teacher_id_created_at")
+  @@index([instituteId, rowVersion], map: "idx_teacher_performance_notes_institute_id_row_version")
+  @@map("teacher_performance_notes")
+}
+
+model TeacherSalaryRevision {
+  id                 String   @id @db.Uuid
+  instituteId        String   @map("institute_id") @db.Uuid
+  teacherId          String   @map("teacher_id") @db.Uuid
+  effectiveFrom      DateTime @map("effective_from") @db.Date
+  monthlySalaryPaisa BigInt   @map("monthly_salary_paisa")
+  reason             String?
+  approvedBy         String   @map("approved_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  version            Int      @default(1)
+  rowVersion         BigInt   @map("row_version")
+  hlc                String
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  teacher   Teacher   @relation(fields: [teacherId], references: [id])
+
+  // CHK (SQL): chk_teacher_salary_revisions_salary >= 0
+  @@unique([teacherId, effectiveFrom], map: "uq_teacher_salary_revisions_teacher_id_effective_from")
+  @@index([instituteId, rowVersion], map: "idx_teacher_salary_revisions_institute_id_row_version")
+  @@map("teacher_salary_revisions")
+}
+
+model SalaryPayslip {
+  id               String        @id @db.Uuid
+  instituteId      String        @map("institute_id") @db.Uuid
+  teacherId        String        @map("teacher_id") @db.Uuid
+  period           DateTime      @db.Date
+  grossPaisa       BigInt        @map("gross_paisa")
+  allowancesPaisa  BigInt        @default(0) @map("allowances_paisa")
+  deductionsPaisa  BigInt        @default(0) @map("deductions_paisa")
+  netPaisa         BigInt        @map("net_paisa")
+  status           PayslipStatus @default(draft)
+  paidAt           DateTime?     @map("paid_at") @db.Timestamptz(6)
+  expenseVoucherId String?       @map("expense_voucher_id") @db.Uuid
+  pdfFileId        String?       @map("pdf_file_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?       @map("created_by") @db.Uuid
+  updatedBy        String?       @map("updated_by") @db.Uuid
+  version          Int           @default(1)
+  rowVersion       BigInt        @map("row_version")
+  hlc              String
+
+  institute      Institute       @relation(fields: [instituteId], references: [id])
+  teacher        Teacher         @relation(fields: [teacherId], references: [id])
+  expenseVoucher ExpenseVoucher? @relation(fields: [expenseVoucherId], references: [id])
+  pdfFile        File?           @relation("SalaryPayslipPdfFile", fields: [pdfFileId], references: [id])
+
+  // CHK (SQL): chk_salary_payslips_net — net = gross + allowances - deductions
+  @@unique([teacherId, period], map: "uq_salary_payslips_teacher_id_period")
+  @@index([instituteId, period], map: "idx_salary_payslips_institute_id_period")
+  @@index([instituteId, rowVersion], map: "idx_salary_payslips_institute_id_row_version")
+  @@map("salary_payslips")
+}

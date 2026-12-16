@@ -1,0 +1,331 @@
+// assessment.prisma — Topic, Question, QuestionOption, Paper, PaperQuestion,
+// GradingScheme, GradingSchemeBand, TestSession, Test, MarkEntry, ReportCard (02 §9).
+
+model Topic {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  subjectId   String    @map("subject_id") @db.Uuid
+  classId     String?   @map("class_id") @db.Uuid
+  name        String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  subject   Subject   @relation(fields: [subjectId], references: [id])
+
+  questions        Question[]
+  aiQuestionDrafts AiQuestionDraft[]
+
+  // IDX (SQL): uq_topics_subject_id_class_id_name UNIQUE (subject_id, class_id, name) WHERE deleted_at IS NULL
+  @@map("topics")
+}
+
+model Question {
+  id             String         @id @db.Uuid
+  instituteId    String         @map("institute_id") @db.Uuid
+  subjectId      String         @map("subject_id") @db.Uuid
+  topicId        String?        @map("topic_id") @db.Uuid
+  questionType   QuestionType   @map("question_type")
+  difficulty     Difficulty
+  body           String
+  stemNormalized String         @map("stem_normalized")
+  correctBoolean Boolean?       @map("correct_boolean")
+  modelAnswer    String?        @map("model_answer")
+  defaultMarks   Int            @default(1) @map("default_marks") @db.SmallInt
+  source         QuestionSource @default(manual)
+  usageCount     Int            @default(0) @map("usage_count")
+  lastUsedAt     DateTime?      @map("last_used_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?        @map("created_by") @db.Uuid
+  updatedBy      String?        @map("updated_by") @db.Uuid
+  version        Int            @default(1)
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  subject   Subject   @relation(fields: [subjectId], references: [id])
+  topic     Topic?    @relation(fields: [topicId], references: [id])
+
+  options        QuestionOption[]
+  paperQuestions PaperQuestion[]
+  similarDrafts  AiQuestionDraft[] @relation("DraftSimilarQuestion")
+  approvedDrafts AiQuestionDraft[] @relation("DraftApprovedQuestion")
+
+  // CHK (SQL): chk_questions_tf_answer — (question_type = 'true_false') = (correct_boolean IS NOT NULL)
+  @@index([instituteId, subjectId, topicId, difficulty, questionType], map: "idx_questions_bank")
+  @@index([stemNormalized(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_questions_stem_normalized_trgm")
+  @@index([instituteId, createdBy], map: "idx_questions_institute_id_created_by")
+  @@map("questions")
+}
+
+model QuestionOption {
+  id          String   @id @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  questionId  String   @map("question_id") @db.Uuid
+  body        String
+  isCorrect   Boolean  @default(false) @map("is_correct")
+  sortOrder   Int      @map("sort_order") @db.SmallInt
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  question  Question  @relation(fields: [questionId], references: [id])
+
+  @@unique([questionId, sortOrder], map: "uq_question_options_question_id_sort_order")
+  @@map("question_options")
+}
+
+model Paper {
+  id              String      @id @db.Uuid
+  instituteId     String      @map("institute_id") @db.Uuid
+  subjectId       String      @map("subject_id") @db.Uuid
+  classId         String      @map("class_id") @db.Uuid
+  title           String
+  generation      PaperSource
+  generationMeta  Json        @default("{}") @map("generation_meta") @db.JsonB
+  totalMarks      Int         @map("total_marks") @db.SmallInt
+  durationMinutes Int         @map("duration_minutes") @db.SmallInt
+  status          PaperStatus @default(draft)
+  pdfFileId       String?     @map("pdf_file_id") @db.Uuid
+  answerKeyFileId String?     @map("answer_key_file_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?     @map("created_by") @db.Uuid
+  updatedBy       String?     @map("updated_by") @db.Uuid
+  version         Int         @default(1)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  institute     Institute @relation(fields: [instituteId], references: [id])
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  pdfFile       File?     @relation("PaperPdfFile", fields: [pdfFileId], references: [id])
+  answerKeyFile File?     @relation("PaperAnswerKeyFile", fields: [answerKeyFileId], references: [id])
+
+  paperQuestions PaperQuestion[]
+  tests          Test[]
+
+  @@index([instituteId, subjectId, classId], map: "idx_papers_institute_id_subject_id_class_id")
+  @@map("papers")
+}
+
+model PaperQuestion {
+  id            String   @id @db.Uuid
+  instituteId   String   @map("institute_id") @db.Uuid
+  paperId       String   @map("paper_id") @db.Uuid
+  questionId    String   @map("question_id") @db.Uuid
+  sectionLabel  String?  @map("section_label")
+  sortOrder     Int      @map("sort_order") @db.SmallInt
+  marksOverride Int?     @map("marks_override") @db.SmallInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  version       Int      @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  paper     Paper     @relation(fields: [paperId], references: [id])
+  question  Question  @relation(fields: [questionId], references: [id])
+
+  @@unique([paperId, questionId], map: "uq_paper_questions_paper_id_question_id")
+  @@unique([paperId, sortOrder], map: "uq_paper_questions_paper_id_sort_order")
+  @@map("paper_questions")
+}
+
+model GradingScheme {
+  id          String    @id @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  isDefault   Boolean   @default(false) @map("is_default")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  version     Int       @default(1)
+  rowVersion  BigInt    @map("row_version")
+  hlc         String
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  bands        GradingSchemeBand[]
+  testSessions TestSession[]
+
+  // IDX (SQL): uq_grading_schemes_default UNIQUE (institute_id) WHERE is_default AND deleted_at IS NULL
+  @@index([instituteId, rowVersion], map: "idx_grading_schemes_institute_id_row_version")
+  @@map("grading_schemes")
+}
+
+model GradingSchemeBand {
+  id              String   @id @db.Uuid
+  instituteId     String   @map("institute_id") @db.Uuid
+  gradingSchemeId String   @map("grading_scheme_id") @db.Uuid
+  minPercentBp    Int      @map("min_percent_bp")
+  maxPercentBp    Int      @map("max_percent_bp")
+  grade           String
+  remarks         String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?  @map("created_by") @db.Uuid
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  version         Int      @default(1)
+  rowVersion      BigInt   @map("row_version")
+  hlc             String
+
+  institute     Institute     @relation(fields: [instituteId], references: [id])
+  gradingScheme GradingScheme @relation(fields: [gradingSchemeId], references: [id])
+
+  // CHK (SQL): chk_grading_scheme_bands_range — min <= max, both 0..10000
+  @@unique([gradingSchemeId, minPercentBp], map: "uq_grading_scheme_bands_scheme_min")
+  @@index([instituteId, rowVersion], map: "idx_grading_scheme_bands_institute_id_row_version")
+  @@map("grading_scheme_bands")
+}
+
+model TestSession {
+  id                String            @id @db.Uuid
+  instituteId       String            @map("institute_id") @db.Uuid
+  academicSessionId String            @map("academic_session_id") @db.Uuid
+  name              String
+  sessionType       TestSessionType   @map("session_type")
+  gradingSchemeId   String            @map("grading_scheme_id") @db.Uuid
+  startDate         DateTime          @map("start_date") @db.Date
+  endDate           DateTime          @map("end_date") @db.Date
+  status            TestSessionStatus @default(draft)
+  publishedBy       String?           @map("published_by") @db.Uuid
+  publishedAt       DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?           @map("created_by") @db.Uuid
+  updatedBy         String?           @map("updated_by") @db.Uuid
+  version           Int               @default(1)
+  rowVersion        BigInt            @map("row_version")
+  hlc               String
+  deletedAt         DateTime?         @map("deleted_at") @db.Timestamptz(6)
+
+  institute       Institute       @relation(fields: [instituteId], references: [id])
+  academicSession AcademicSession @relation(fields: [academicSessionId], references: [id])
+  gradingScheme   GradingScheme   @relation(fields: [gradingSchemeId], references: [id])
+
+  tests        Test[]
+  markEntries  MarkEntry[]
+  reportCards  ReportCard[]
+  aiGenerations AiGeneration[]
+
+  @@index([instituteId, academicSessionId, startDate], map: "idx_test_sessions_institute_id_academic_session_id")
+  @@index([instituteId, rowVersion], map: "idx_test_sessions_institute_id_row_version")
+  @@map("test_sessions")
+}
+
+model Test {
+  id              String    @id @db.Uuid
+  instituteId     String    @map("institute_id") @db.Uuid
+  testSessionId   String    @map("test_session_id") @db.Uuid
+  testNo          String?   @map("test_no")
+  subjectId       String    @map("subject_id") @db.Uuid
+  classId         String    @map("class_id") @db.Uuid
+  sectionId       String?   @map("section_id") @db.Uuid
+  batchId         String    @map("batch_id") @db.Uuid
+  teacherId       String?   @map("teacher_id") @db.Uuid
+  paperId         String?   @map("paper_id") @db.Uuid
+  testDate        DateTime  @map("test_date") @db.Date
+  durationMinutes Int       @map("duration_minutes") @db.SmallInt
+  totalMarks      Int       @map("total_marks") @db.SmallInt
+  passingMarks    Int?      @map("passing_marks") @db.SmallInt
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  version         Int       @default(1)
+  rowVersion      BigInt    @map("row_version")
+  hlc             String
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute   Institute   @relation(fields: [instituteId], references: [id])
+  testSession TestSession @relation(fields: [testSessionId], references: [id])
+  subject     Subject     @relation(fields: [subjectId], references: [id])
+  class       Class       @relation(fields: [classId], references: [id])
+  section     Section?    @relation(fields: [sectionId], references: [id])
+  batch       Batch       @relation(fields: [batchId], references: [id])
+  teacher     Teacher?    @relation(fields: [teacherId], references: [id])
+  paper       Paper?      @relation(fields: [paperId], references: [id])
+
+  markEntries MarkEntry[]
+
+  // CHK (SQL): chk_tests_total_marks > 0
+  // IDX (SQL): uq_tests_session_subject_group UNIQUE (test_session_id, subject_id, class_id, section_id, batch_id)
+  //            WHERE deleted_at IS NULL
+  @@index([instituteId, testDate], map: "idx_tests_institute_id_test_date")
+  @@index([instituteId, rowVersion], map: "idx_tests_institute_id_row_version")
+  @@map("tests")
+}
+
+model MarkEntry {
+  id            String   @id @db.Uuid
+  instituteId   String   @map("institute_id") @db.Uuid
+  testId        String   @map("test_id") @db.Uuid
+  testSessionId String   @map("test_session_id") @db.Uuid
+  subjectId     String   @map("subject_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  obtainedMarks Int?     @map("obtained_marks") @db.SmallInt
+  isAbsent      Boolean  @default(false) @map("is_absent")
+  remarks       String?
+  enteredBy     String   @map("entered_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  version       Int      @default(1)
+  rowVersion    BigInt   @map("row_version")
+  hlc           String // per-cell LWW key (sync §6)
+
+  institute   Institute   @relation(fields: [instituteId], references: [id])
+  test        Test        @relation(fields: [testId], references: [id])
+  testSession TestSession @relation(fields: [testSessionId], references: [id])
+  subject     Subject     @relation(fields: [subjectId], references: [id])
+  student     Student     @relation(fields: [studentId], references: [id])
+
+  // CHK (SQL): chk_mark_entries_absent — is_absent = (obtained_marks IS NULL); chk_mark_entries_marks >= 0
+  @@unique([testSessionId, studentId, subjectId], map: "uq_mark_entries_test_session_id_student_id_subject_id")
+  @@index([testId], map: "idx_mark_entries_test_id")
+  @@index([instituteId, studentId], map: "idx_mark_entries_institute_id_student_id")
+  @@index([instituteId, rowVersion], map: "idx_mark_entries_institute_id_row_version")
+  @@map("mark_entries")
+}
+
+model ReportCard {
+  id            String    @id @db.Uuid
+  instituteId   String    @map("institute_id") @db.Uuid
+  testSessionId String    @map("test_session_id") @db.Uuid
+  studentId     String    @map("student_id") @db.Uuid
+  enrollmentId  String    @map("enrollment_id") @db.Uuid
+  totalObtained Int       @map("total_obtained")
+  totalMaximum  Int       @map("total_maximum")
+  percentBp     Int       @map("percent_bp")
+  grade         String
+  rankInSection Int?      @map("rank_in_section") @db.SmallInt
+  remarks       String?
+  snapshot      Json      @db.JsonB
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  pdfFileId     String?   @map("pdf_file_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  version       Int       @default(1)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  institute   Institute   @relation(fields: [instituteId], references: [id])
+  testSession TestSession @relation(fields: [testSessionId], references: [id])
+  student     Student     @relation(fields: [studentId], references: [id])
+  enrollment  Enrollment  @relation(fields: [enrollmentId], references: [id])
+  pdfFile     File?       @relation("ReportCardPdfFile", fields: [pdfFileId], references: [id])
+
+  @@unique([testSessionId, studentId], map: "uq_report_cards_test_session_id_student_id")
+  @@index([instituteId, studentId], map: "idx_report_cards_institute_id_student_id")
+  @@map("report_cards")
+}

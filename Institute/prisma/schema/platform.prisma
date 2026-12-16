@@ -1,0 +1,299 @@
+// platform.prisma — Institute, AcademyGroup, InstituteSettings, User, Session,
+// LoginHistory, ImpersonationSession, File, ClientFlag (02 §2, §11).
+//
+// Partial unique indexes (WHERE deleted_at IS NULL), CHECK constraints, RLS
+// policies, roles/grants live in the baseline migration SQL (02 §15.3).
+
+model Institute {
+  id                  String          @id @db.Uuid
+  name                String
+  slug                String
+  status              InstituteStatus @default(active)
+  databaseUrlOverride String?         @map("database_url_override")
+  academyGroupId      String?         @map("academy_group_id") @db.Uuid
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy           String?         @map("created_by") @db.Uuid
+  updatedBy           String?         @map("updated_by") @db.Uuid
+  version             Int             @default(1)
+  deletedAt           DateTime?       @map("deleted_at") @db.Timestamptz(6)
+
+  academyGroup AcademyGroup? @relation(fields: [academyGroupId], references: [id])
+
+  // --- back-relations (tenant tables FK institutes(id)) ---
+  settings                InstituteSettings?
+  users                   User[]
+  files                   File[]
+  impersonationSessions   ImpersonationSession[]
+  clientFlags             ClientFlag[]
+  academicSessions        AcademicSession[]
+  batches                 Batch[]
+  classes                 Class[]
+  sections                Section[]
+  subjects                Subject[]
+  teacherAssignments      TeacherAssignment[]
+  classSchedules          ClassSchedule[]
+  students                Student[]
+  guardians               Guardian[]
+  studentPhones           StudentPhone[]
+  enrollments             Enrollment[]
+  studentSubjects         StudentSubject[]
+  studentNotes            StudentNote[]
+  studentDocuments        StudentDocument[]
+  teachers                Teacher[]
+  teacherQualifications   TeacherQualification[]
+  teacherDocuments        TeacherDocument[]
+  teacherPerformanceNotes TeacherPerformanceNote[]
+  teacherSalaryRevisions  TeacherSalaryRevision[]
+  salaryPayslips          SalaryPayslip[]
+  attendanceSheets        AttendanceSheet[]
+  attendanceEntries       AttendanceEntry[]
+  feeStructures           FeeStructure[]
+  feeStructureItems       FeeStructureItem[]
+  studentFeeAssignments   StudentFeeAssignment[]
+  studentDiscounts        StudentDiscount[]
+  lateFeeRules            LateFeeRule[]
+  lateFeeApplications     LateFeeApplication[]
+  feeInvoices             FeeInvoice[]
+  feeInvoiceItems         FeeInvoiceItem[]
+  feePayments             FeePayment[]
+  paymentAllocations      PaymentAllocation[]
+  paymentVoids            PaymentVoid[]
+  feeFollowUps            FeeFollowUp[]
+  financePeriods          FinancePeriod[]
+  numberSequences         NumberSequence[]
+  expenseCategories       ExpenseCategory[]
+  expenseVouchers         ExpenseVoucher[]
+  recurringExpenseTemplates RecurringExpenseTemplate[]
+  expenseAttachments      ExpenseAttachment[]
+  monthlyFinanceSummaries MonthlyFinanceSummary[]
+  announcements           Announcement[]
+  announcementTargets     AnnouncementTarget[]
+  announcementReads       AnnouncementRead[]
+  topics                  Topic[]
+  questions               Question[]
+  questionOptions         QuestionOption[]
+  papers                  Paper[]
+  paperQuestions          PaperQuestion[]
+  gradingSchemes          GradingScheme[]
+  gradingSchemeBands      GradingSchemeBand[]
+  testSessions            TestSession[]
+  tests                   Test[]
+  markEntries             MarkEntry[]
+  reportCards             ReportCard[]
+  aiGenerations           AiGeneration[]
+  aiQuestionDrafts        AiQuestionDraft[]
+  aiUsageMonthly          AiUsageMonthly[]
+  outboxEvents            OutboxEvent[]
+  notifications           Notification[]
+  notificationDeliveries  NotificationDelivery[]
+  notificationTemplates   NotificationTemplate[]
+  notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
+  smsSettings             InstituteSmsSettings?
+  smsUsageCounters        SmsUsageCounter[]
+  jobRuns                 JobRun[]
+  syncCounter             InstituteSyncCounter?
+
+  // IDX (SQL): uq_institutes_slug UNIQUE (slug) WHERE deleted_at IS NULL
+  @@map("institutes")
+}
+
+model AcademyGroup {
+  id          String   @id @db.Uuid
+  name        String
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  version     Int      @default(1)
+
+  owner      User        @relation(fields: [ownerUserId], references: [id])
+  institutes Institute[]
+
+  @@map("academy_groups")
+}
+
+model InstituteSettings {
+  id                             String   @id @db.Uuid
+  instituteId                    String   @unique(map: "uq_institute_settings_institute_id") @map("institute_id") @db.Uuid
+  timezone                       String   @default("Asia/Karachi")
+  locale                         String   @default("en")
+  currency                       String   @default("PKR") @db.Char(3)
+  academicYearStartMonth         Int      @default(4) @map("academic_year_start_month") @db.SmallInt
+  billingDay                     Int      @default(1) @map("billing_day") @db.SmallInt
+  feeDueDay                      Int      @default(10) @map("fee_due_day") @db.SmallInt
+  proration                      String   @default("none")
+  // dbgenerated form matches Postgres's normalized expression so migrate diff
+  // round-trips cleanly (a plain list default on smallint[] does not).
+  feeReminderStages              Int[]    @default(dbgenerated("ARRAY[('-3'::integer)::smallint, (0)::smallint, (3)::smallint, (7)::smallint, (14)::smallint]")) @map("fee_reminder_stages") @db.SmallInt
+  attendanceBackdateLimitDays    Int      @default(3) @map("attendance_backdate_limit_days") @db.SmallInt
+  aiEnabled                      Boolean  @default(true) @map("ai_enabled")
+  aiSelectModel                  String?  @map("ai_select_model")
+  aiMonthlyGenerationLimit       Int      @default(300) @map("ai_monthly_generation_limit")
+  aiMonthlyCostCeilingUsdMicros  BigInt   @default(25000000) @map("ai_monthly_cost_ceiling_usd_micros")
+  receiptFooter                  String?  @map("receipt_footer")
+  logoFileId                     String?  @map("logo_file_id") @db.Uuid
+  extras                         Json     @default("{}") @db.JsonB
+  createdAt                      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy                      String?  @map("created_by") @db.Uuid
+  updatedBy                      String?  @map("updated_by") @db.Uuid
+  version                        Int      @default(1)
+  rowVersion                     BigInt   @map("row_version")
+  hlc                            String
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+  logoFile  File?     @relation("InstituteSettingsLogoFile", fields: [logoFileId], references: [id])
+
+  @@index([instituteId, rowVersion], map: "idx_institute_settings_institute_id_row_version")
+  @@map("institute_settings")
+}
+
+model User {
+  id                 String     @id @db.Uuid
+  instituteId        String?    @map("institute_id") @db.Uuid
+  role               UserRole
+  email              String     @db.Citext
+  phone              String?
+  passwordHash       String     @map("password_hash")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  fullName           String     @map("full_name")
+  status             UserStatus @default(active)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?    @map("created_by") @db.Uuid
+  updatedBy          String?    @map("updated_by") @db.Uuid
+  version            Int        @default(1)
+  deletedAt          DateTime?  @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute? @relation(fields: [instituteId], references: [id])
+
+  ownedAcademyGroups    AcademyGroup[]
+  sessions              Session[]
+  impersonationSessions ImpersonationSession[]
+  teacher               Teacher?
+  announcementReads     AnnouncementRead[]
+  aiGenerations         AiGeneration[]
+  notifications         Notification[]
+  pushSubscriptions     PushSubscription[]
+  syncDevices           SyncDevice[]
+  syncScopeVersion      SyncScopeVersion?
+
+  // CHK (SQL): chk_users_super_admin_tenant — (role = 'super_admin') = (institute_id IS NULL)
+  // IDX (SQL): uq_users_email UNIQUE (email) WHERE deleted_at IS NULL
+  @@index([instituteId, role], map: "idx_users_institute_id_role")
+  @@map("users")
+}
+
+model Session {
+  id                 String    @id @db.Uuid
+  instituteId        String?   @map("institute_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  refreshTokenHash   String    @unique(map: "uq_sessions_refresh_token_hash") @map("refresh_token_hash")
+  previousTokenHash  String?   @map("previous_token_hash")
+  previousValidUntil DateTime? @map("previous_valid_until") @db.Timestamptz(6)
+  rotationCount      Int       @default(0) @map("rotation_count")
+  deviceId           String?   @map("device_id") @db.Uuid
+  ip                 String?   @db.Inet
+  userAgent          String?   @map("user_agent")
+  platform           String?
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt         DateTime? @map("last_used_at") @db.Timestamptz(6)
+  absoluteExpiresAt  DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason       String?   @map("revoke_reason")
+
+  user   User        @relation(fields: [userId], references: [id])
+  device SyncDevice? @relation(fields: [deviceId], references: [id])
+
+  @@index([userId, lastUsedAt(sort: Desc)], map: "idx_sessions_user_id_last_used_at")
+  @@map("sessions")
+}
+
+model LoginHistory {
+  id          String     @id @db.Uuid
+  instituteId String?    @map("institute_id") @db.Uuid
+  userId      String?    @map("user_id") @db.Uuid
+  identifier  String
+  event       LoginEvent
+  sessionId   String?    @map("session_id") @db.Uuid
+  deviceId    String?    @map("device_id") @db.Uuid
+  ip          String?    @db.Inet
+  userAgent   String?    @map("user_agent")
+  occurredAt  DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([userId, occurredAt(sort: Desc)], map: "idx_login_history_user_id_occurred_at")
+  @@index([instituteId, occurredAt(sort: Desc)], map: "idx_login_history_institute_id_occurred_at")
+  @@map("login_history")
+}
+
+model ImpersonationSession {
+  id           String    @id @db.Uuid
+  superAdminId String    @map("super_admin_id") @db.Uuid
+  instituteId  String    @map("institute_id") @db.Uuid
+  reason       String
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(6)
+
+  superAdmin User      @relation(fields: [superAdminId], references: [id])
+  institute  Institute @relation(fields: [instituteId], references: [id])
+
+  @@index([superAdminId, startedAt(sort: Desc)], map: "idx_impersonation_sessions_super_admin_id_started_at")
+  @@map("impersonation_sessions")
+}
+
+model File {
+  id           String     @id @db.Uuid
+  instituteId  String     @map("institute_id") @db.Uuid
+  bucket       String
+  path         String
+  originalName String     @map("original_name")
+  mimeType     String     @map("mime_type")
+  sizeBytes    BigInt     @map("size_bytes")
+  sha256       String?
+  status       FileStatus @default(pending)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedBy    String?    @map("updated_by") @db.Uuid
+  version      Int        @default(1)
+
+  institute Institute @relation(fields: [instituteId], references: [id])
+
+  instituteSettingsLogos InstituteSettings[] @relation("InstituteSettingsLogoFile")
+  studentPhotos          Student[]           @relation("StudentPhotoFile")
+  studentDocuments       StudentDocument[]
+  teacherPhotos          Teacher[]           @relation("TeacherPhotoFile")
+  teacherDocuments       TeacherDocument[]
+  salaryPayslipPdfs      SalaryPayslip[]     @relation("SalaryPayslipPdfFile")
+  expenseAttachments     ExpenseAttachment[]
+  paperPdfs              Paper[]             @relation("PaperPdfFile")
+  paperAnswerKeys        Paper[]             @relation("PaperAnswerKeyFile")
+  reportCardPdfs         ReportCard[]        @relation("ReportCardPdfFile")
+
+  // IDX (SQL): idx_files_pending (created_at) WHERE status = 'pending'
+  @@unique([bucket, path], map: "uq_files_bucket_path")
+  @@map("files")
+}
+
+model ClientFlag {
+  id          String   @id @db.Uuid
+  instituteId String?  @map("institute_id") @db.Uuid
+  killSwitch  String   @default("none") @map("kill_switch")
+  message     String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  institute Institute? @relation(fields: [instituteId], references: [id])
+
+  // CHK (SQL): chk_client_flags_kill_switch IN ('none','pause-sync','freeze-writes','disable-offline')
+  // The physical index is created NULLS NOT DISTINCT in the migration SQL (one
+  // row per scope INCLUDING the global NULL row) — PSL cannot express that.
+  @@unique([instituteId], map: "uq_client_flags_scope")
+  @@map("client_flags")
+}
